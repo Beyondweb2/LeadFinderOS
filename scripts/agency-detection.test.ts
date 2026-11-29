@@ -5,7 +5,7 @@
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import { readFileSync } from 'node:fs';
 import { classifyAgency, selectSamplePages, AGENCY_DEPRIORITISE_CONFIDENCE, AGENCY_CHECK_VERSION, type AgencyPage } from '../src/lib/agencyDetect.ts';
-import { readSiteFilters } from '../src/lib/searchResultsPrefs.ts';
+import { readSiteFilters, readAgencyAutoCheck } from '../src/lib/searchResultsPrefs.ts';
 import { ALL_SITE_FILTERS, agencyCheckDomain, agencyCellText, isCheckFresh, isHighConfidenceAgency, passesSiteFilter, siteStateOf } from '../src/lib/agencyCheck.ts';
 import { crawlForAgency, AGENCY_CRAWLER_UA, AGENCY_MAX_REQUESTS } from '../supabase/functions/_shared/agency-crawl.ts';
 
@@ -157,6 +157,10 @@ ok(agencyCellText({ classification: 'agency_likely', confidence: 92 }, true) ===
 const hook = read('src/hooks/useAgencyChecks.ts');
 ok(/AGENCY_CONCURRENCY = 8/.test(hook) && /Array\.from\(\{ length: Math\.min\(AGENCY_CONCURRENCY, todo\.length\) \}, worker\)/.test(hook), '8 sites at a time; each updates as it finishes');
 ok(/from\('website_agency_checks'\)\.select\(COLUMNS\)\.in\('domain'/.test(hook) && /isCheckFresh\(r, now\)/.test(hook), 'stored fresh checks are read first and never re-crawled');
+// The on / off switch (Paul, 2026-11-29).
+ok(readAgencyAutoCheck('nobody') === true, 'the automatic check is ON when nothing is stored (or storage is blocked)');
+ok(/if \(!autoCheck\) \{ setChecking\(new Set\(\)\); return; \}/.test(hook) && hook.indexOf('if (!autoCheck)') < hook.indexOf("invokeEdge<") && /\$\{autoCheck \? 'auto' : 'stored'\}#/.test(hook), 'switched OFF: stored answers are still read, no site is crawled; switching ON re-runs and checks the rest');
+ok(/useAgencyChecks\(agencyItems, agencyAuto\)/.test(table) && /data-testid="agency-auto-check"/.test(table) && /writeAgencyAutoCheck\(user\?\.id, agencyAuto\)/.test(table), 'Find Leads has the switch in its filter menu, remembered per person');
 const fn = read('supabase/functions/agency-check/index.ts');
 ok(/guardAction\(service, who\.actor\.id, "site_scrape"/.test(fn) && /isCheckFresh\(cached, Date\.now\(\)\)/.test(fn), 'the function answers from the cache when fresh; a crawl counts against the free site_scrape guard');
 ok(!/outreach_leads|website_control|openai|gemini|apify/i.test(code('supabase/functions/agency-check/index.ts') + code('supabase/functions/_shared/agency-crawl.ts')), 'it writes only its cache: never a lead, never website_control, no AI, nothing paid');

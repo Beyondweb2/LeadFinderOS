@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-11-29-agency-check-switch', date: '2026-11-29', title: 'Turn the automatic agency check on or off', audience: 'all',
+    body: 'Find Leads has a new switch in its filter menu: "Check sites for agencies automatically". On (as before), every result’s website is checked for an agency as the results arrive. Off, nothing new is checked; sites checked before still show their answer. Your choice is remembered.',
+    report: {
+      added: ['A switch in the Find Leads filter menu, under Website · site management: "Check sites for agencies automatically".'],
+      changed: ['With the switch off, sites never checked before read "Not checked", and agency sites are only sorted last or left out of Select all when an answer is already stored.'],
+      removed: [],
+      effect: 'You choose when the agency check runs. It is on unless you turn it off. Turning it back on checks the current results straight away.',
+    } },
   { id: '2026-11-26-queue-pauses-only-for-danger', date: '2026-11-26', title: 'WhatsApp queue pauses only for real danger, and starts again by itself where safe', audience: 'admin',
     body: 'The queue no longer pauses because some leads are not on WhatsApp or because Meta asked us to slow down. Those leads are marked and skipped; temporary errors wait and retry. It pauses only when Meta says something about our account (login, billing, restricted, spam limit), when WhatsApp refuses 8 cold messages in a row, or when the quality rating really drops. Emails come only for a real pause, at most once a day per problem, saying why and the one thing to do.',
     report: {

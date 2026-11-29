@@ -115,3 +115,12 @@ mislabelled "built by script" are now called blocked), 10 offline (dead domains;
 (old 14), 1 not found, 1 moved to another domain. None can honestly be read without posing as a browser.
 
 Deploy: `agency-check` (closure: `_shared/agency-crawl.ts`, `src/lib/agencyDetect.ts`) and the SPA.
+
+## 6. On / off switch (Paul, 2026-11-29)
+
+Find Leads filter menu → Website · site management → **"Check sites for agencies automatically"**, remembered per
+person in the browser (`readAgencyAutoCheck` / `writeAgencyAutoCheck`, `src/lib/searchResultsPrefs.ts`; ON when
+nothing is stored). OFF: `useAgencyChecks(items, false)` still reads stored rows from `website_agency_checks` (free)
+but calls fn `agency-check` for nothing; unchecked sites read "Not checked". Switching ON re-runs for the current
+results. ⚠️ The check never used OpenAI (no AI, see §1) — the switch saves edge invocations, crawl time and the
+`site_scrape` guard, not AI credit.
