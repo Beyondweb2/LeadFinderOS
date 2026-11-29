@@ -27,9 +27,11 @@ export interface AgencyChecks {
   pending: number;
 }
 
-export function useAgencyChecks(items: { websiteUrl?: string | null; hasOwnWebsite: boolean }[]): AgencyChecks {
+/** `autoCheck` false (Paul's switch, 2026-11-29): only the stored answers are read (one free table read); no site is
+ *  crawled. Switching it back on checks the rest of the current results. */
+export function useAgencyChecks(items: { websiteUrl?: string | null; hasOwnWebsite: boolean }[], autoCheck = true): AgencyChecks {
   const domains = useMemo(() => [...new Set(items.filter((i) => i.hasOwnWebsite).map((i) => agencyCheckDomain(i.websiteUrl)).filter((d): d is string => !!d))].sort(), [items]);
-  const key = domains.join('|');
+  const key = `${autoCheck ? 'auto' : 'stored'}#${domains.join('|')}`;
   const [rows, setRows] = useState<Map<string, AgencyCheckRow>>(() => new Map(sessionRows));
   const [checking, setChecking] = useState<Set<string>>(new Set());
   const run = useRef(0);
@@ -52,7 +54,8 @@ export function useAgencyChecks(items: { websiteUrl?: string | null; hasOwnWebsi
         for (const r of (data ?? []) as AgencyCheckRow[]) if (isCheckFresh(r, now)) put(r);
       }
       if (run.current !== my) return;
-      const todo = need.filter((d) => !sessionRows.has(d) || !isCheckFresh(sessionRows.get(d)!, now));
+      if (!autoCheck) { setChecking(new Set()); return; }
+      const todo =need.filter((d) => !sessionRows.has(d) || !isCheckFresh(sessionRows.get(d)!, now));
       setChecking(new Set(todo));
       // 2. The rest, AGENCY_CONCURRENCY at a time.
       let next = 0;

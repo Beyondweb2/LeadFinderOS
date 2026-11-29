@@ -32,7 +32,7 @@ import type { Lead, WebsiteStatus } from '@/types/lead';
 import type { OutreachLead } from '@/types/outreach';
 import { SearchLeadContact } from './SearchLeadContact';
 import { useAuth } from '@/hooks/useAuth';
-import { readSearchResultsView, writeSearchResultsView, readSiteFilters, writeSiteFilters } from '@/lib/searchResultsPrefs';
+import { readSearchResultsView, writeSearchResultsView, readSiteFilters, writeSiteFilters, readAgencyAutoCheck, writeAgencyAutoCheck } from '@/lib/searchResultsPrefs';
 import { OPP_GROUPS, OPP_GROUP_LABELS, oppGroupOf, oppSortKey, type OppGroup, type OppResult } from '@/lib/opportunityScore';
 import { opportunityForLead } from '@/lib/opportunityForLead';
 import { useLeadCrawlsFor, useOpportunityAuditScores } from '@/hooks/useOpportunityInputs';
@@ -201,6 +201,10 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
   const [currentPage, setCurrentPage] = useState<number>(() => Math.max(1, savedView?.page ?? 1));
   /* ══ WHO RUNS THEIR WEBSITE? (2026-10-01) ══ Every result with its own website is checked as soon as
      the results arrive (useAgencyChecks, a few at a time; each row fills in as it finishes). */
+  /* ON / OFF (Paul, 2026-11-29): "Check sites for agencies automatically" in the filter menu, remembered per person.
+     Off = stored answers still show; nothing new is crawled. */
+  const [agencyAuto, setAgencyAuto] = useState<boolean>(() => readAgencyAutoCheck(user?.id));
+  useEffect(() => { writeAgencyAutoCheck(user?.id, agencyAuto); }, [user?.id, agencyAuto]);
   const [siteFilters, setSiteFilters] = useState<SiteFilter[]>(() => readSiteFilters(user?.id, ALL_SITE_FILTERS));
   useEffect(() => { writeSiteFilters(user?.id, siteFilters); }, [user?.id, siteFilters]);
   const toggleSiteFilter = useCallback((f: SiteFilter, on: boolean) => {
@@ -233,7 +237,7 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
   const clearFilters = useCallback(() => { setStatusFilters(ALL_STATUSES); setSocialFilters([]); setSiteFilters(ALL_SITE_FILTERS); setOppGroup('all'); setOppCriticalOnly(false); }, [ALL_STATUSES]);
   const hasOwnSite = useCallback((l: Lead) => l.websiteStatus === 'HAS_OWN_WEBSITE' && !!agencyCheckDomain(l.websiteUrl), []);
   const agencyItems = useMemo(() => leads.map((l) => ({ websiteUrl: l.websiteUrl, hasOwnWebsite: hasOwnSite(l) })), [leads, hasOwnSite]);
-  const agency = useAgencyChecks(agencyItems);
+  const agency = useAgencyChecks(agencyItems, agencyAuto);
   const highAgency = useCallback((l: Lead) => hasOwnSite(l) && isHighConfidenceAgency(agency.rowFor(l.websiteUrl)), [agency, hasOwnSite]);
 
   /* ⛔ OUTSIDE THE SEARCHED TOWN (2026-10-20, src/lib/inTown.ts): hidden by default behind ONE grey line, never a badge,
@@ -571,12 +575,15 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Website · site management</DropdownMenuLabel>
+        <DropdownMenuCheckboxItem checked={agencyAuto} onCheckedChange={(on) => setAgencyAuto(!!on)} onSelect={(e) => e.preventDefault()} className="py-1 text-sm" data-testid="agency-auto-check">
+          <span className="flex flex-col"><span>Check sites for agencies automatically</span><span className="text-[11px] text-muted-foreground">{agencyAuto ? 'On: each new site is checked' : 'Off: only sites checked before show'}</span></span>
+        </DropdownMenuCheckboxItem>
         {SITE_FILTERS.map((f) => (
           <DropdownMenuCheckboxItem key={f.value} checked={siteFilters.includes(f.value)} onCheckedChange={(on) => toggleSiteFilter(f.value, !!on)} onSelect={(e) => e.preventDefault()} className="py-1 text-sm" data-testid={`site-filter-${f.value}`}>{f.label}</DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  ), [statusFilters, toggleFilter, statusFilterOptions, socialFilters, toggleSocialFilter, siteFilters, toggleSiteFilter, oppSort, oppCriticalOnly, oppGroup]);
+  ), [statusFilters, toggleFilter, statusFilterOptions, socialFilters, toggleSocialFilter, siteFilters, toggleSiteFilter, oppSort, oppCriticalOnly, oppGroup, agencyAuto]);
 
   // Bulk action buttons (shared by the mobile + desktop headers), mirroring the
   // Outreach pattern: appear with a selection; "Add all shown" when none selected.
