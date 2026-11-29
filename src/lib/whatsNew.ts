@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-11-29-queue-template-split', date: '2026-11-29', title: 'Queue WhatsApp: split a batch across 2 or 3 templates', audience: 'all',
+    body: 'Queue WhatsApp has a new switch: "Split across templates". Pick 2 or 3 approved templates and a split (50/50, or set the counts). Leads are shared out at random, not by list order, and a confirm step shows how many each template gets before anything is queued. The template reply-rate stats then compare them on the same kind of leads.',
+    report: {
+      added: ['"Split across templates" in the Queue WhatsApp dialog: 2 or 3 templates, an even split or set counts, and a confirm step listing each template’s count.'],
+      changed: [],
+      removed: [],
+      effect: 'You can test templates against each other on one batch. Each lead is sent the template it was given; pacing, daily limits, send hours, opt-outs and duplicate checks are exactly as before.',
+    } },
   { id: '2026-11-29-agency-check-switch', date: '2026-11-29', title: 'Turn the automatic agency check on or off', audience: 'all',
     body: 'Find Leads has a new switch in its filter menu: "Check sites for agencies automatically". On (as before), every result’s website is checked for an agency as the results arrive. Off, nothing new is checked; sites checked before still show their answer. Your choice is remembered.',
     report: {

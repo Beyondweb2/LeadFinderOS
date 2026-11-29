@@ -58,7 +58,8 @@ ok(/disabled={!listComplete || !queueTemplate/.test(table), "the WhatsApp queue 
 for (const h of ["handleSelectAll", "handleBulkRunAudit", "confirmBulkAudit", "handleQueueForWhatsApp", "handleSalesQueue", "handleArchiveSelected",
   "handleDeleteSelected", "exportToCsv", "copySelectedPhones", "handleMarkAsContacted", "handleSelectAllWithEmail", "confirmSetTrade"]) {
   const at = table.indexOf(`const ${h} = `);
-  ok(at > 0 && /\{\n    if \(needsFullList\(\)\) return;/.test(table.slice(at, at + 200)), `${h} refuses on its own while incomplete`);
+  /* 2026-11-29: the two queue handlers return a result now (split across templates) — `return null;` is the same refusal. */
+  ok(at > 0 && /\{\n    if \(needsFullList\(\)\) return( null)?;/.test(table.slice(at, at + 400)), `${h} refuses on its own while incomplete`);
 }
 ok(/onCheckedChange=\{handleSelectAll\}\n\s+disabled=\{!listComplete\}/.test(table), "select-all checkbox disabled while incomplete");
 ok(/if \(listComplete\) result = result\.filter\(\(lead\) => isPaidLead\(lead\)\)/.test(table), "Paid filter never applied to a partial list");

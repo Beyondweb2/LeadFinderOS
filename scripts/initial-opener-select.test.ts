@@ -77,7 +77,8 @@ ok(!/initialOpenerTemplate/.test(strip(q)), 'the queue status no longer reports 
 console.log('\n── bulk: the template chosen for the batch is the template stored and sent ──');
 const table = strip(read('src/components/OutreachTable.tsx'));
 ok(/whatsapp_template: template,/.test(table), "the admin's queue write stores the dialog's template as chosen");
-ok(/if \(!perms\.queueControls\) \{ await handleSalesQueue\(template, !!opts\.callCampaignConfirmed\); return; \}/.test(table) && /salesQueueOpener\(ids, template, confirmCallCampaign\)/.test(table), "a salesperson's batch goes to sales_queue_opener with the chosen template");
+/* 2026-11-29: a split group passes its own leads (opts.only) — still the one template chosen for that group. */
+ok(/if \(!perms\.queueControls\) return handleSalesQueue\(template, !!opts\.callCampaignConfirmed, opts\.only, !!opts\.inSplit\);/.test(table) && /salesQueueOpener\(ids, template, confirmCallCampaign\)/.test(table), "a salesperson's batch goes to sales_queue_opener with the chosen template");
 ok(/disabled=\{(!listComplete \|\| )?!queueTemplate \|\| openerBlocked\(queueTemplate\)( \|\| manualOnly\(queueTemplate\))?( \|\| selectionOwners\.refuse)?\}/.test(table), 'nothing is queued until a template is chosen (no default)');
 const mig = read('supabase/migrations/20260927140000_sales_shared_workflow.sql');
 const two = mig.slice(mig.indexOf('create or replace function public.sales_queue_opener(_lead_ids uuid[], _template text)'), mig.indexOf('revoke all on function public.sales_queue_opener(uuid[], text)'));
