@@ -47,7 +47,8 @@ const table = read("src/components/OutreachTable.tsx");
 const controls = read("src/components/WhatsAppLeadControls.tsx");
 ok(!/salesBulkTemplate/.test(table) && /\{WHATSAPP_TEMPLATES\.map\(\(t\) => \{/.test(table), "Outreach bulk queue: one list for both roles");
 ok(/const options = WHATSAPP_TEMPLATES;/.test(controls), "lead popup queue: one list for both roles");
-ok(/if \(template === 'contact_followup' && perms\.queueControls\) \{ await handleQueueContactFollowup\(\); return; \}/.test(table), "a salesperson's no-reply follow-up goes through sales_queue_opener (they cannot write lead rows)");
+/* 2026-11-29: the admin-only lane gained a "never inside a split" line; a salesperson still falls through to sales_queue_opener. */
+ok(/if \(template === 'contact_followup' && perms\.queueControls\) \{\s*\/\*[^*]*\*\/\s*if \(opts\.inSplit\) return null;\s*await handleQueueContactFollowup\(\); return null;\s*\}/.test(table), "a salesperson's no-reply follow-up goes through sales_queue_opener (they cannot write lead rows)");
 ok(/STALE_OFFER_TEMPLATES\.has\(template\)/.test(table) && /STALE_OFFER_TEMPLATES\.has\(t\.value\)/.test(controls), "stale-price templates greyed / refused in both pickers");
 
 console.log("\n── the drip sends a queued follow-up the same way ──");

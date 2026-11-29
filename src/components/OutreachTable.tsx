@@ -37,6 +37,7 @@ import {
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { 
   Phone, 
   ExternalLink, 
@@ -157,7 +158,8 @@ const EMPTY_AUDIT_MAP: Record<string, LeadAuditState> = {};
 import { cn } from '@/lib/utils';
 import type { OutreachLead, LeadStatus, NextActionType, Country, ContactMethod, PipelineStatus } from '@/types/outreach';
 import { leadStatusLabel, awaitingReplyTooltip } from '@/types/outreach';
-import { defaultQueueOpener, isInitialOpener } from '@/lib/openerVariant';
+import { defaultQueueOpener, isInitialOpener, INITIAL_OPENER_A, INITIAL_OPENER_C } from '@/lib/openerVariant';
+import { assignSplit, cryptoRng, evenCounts, NOT_SPLITTABLE, splitProblem, SPLIT_MAX_TEMPLATES, type SplitGroup, type SplitMode } from '@/lib/queueTemplateSplit';
 import { REPORT_OFFER_TEMPLATE } from '@/lib/reportOfferTemplate';
 import { STALE_OFFER_TEMPLATES } from '@/lib/findableOffer';
 import { checkReportOffer, summariseReportOffer, type ReportOfferSummary } from '@/lib/reportOfferCheck';
@@ -171,7 +173,7 @@ import { maySetStatus } from '@/lib/access';
 import { leadRpc, salesQueueOpener } from '@/lib/leadRpc';
 import { CALL_CAMPAIGN_EXPLAINER, callCampaignLeads, callCampaignQuestion } from '@/lib/callCampaignGuard';
 import { notifyLeadChanged } from '@/lib/leadSync';
-import { announceQueueChanged, recordQueueBatch } from '@/lib/whatsappQueueView';
+import { announceQueueChanged, recordQueueBatch, type QueueSkip } from '@/lib/whatsappQueueView';
 import { QUEUE_SKIP_LABEL, REMOVE_FROM_MY_LEADS_EXPLAINER, REMOVE_FROM_MY_LEADS_LABEL, refusalText } from '@/lib/salesCrm';
 import { useTeamDirectory } from '@/hooks/useSalesCrm';
 import { OwnerFilterSelect } from '@/components/OwnerFilterSelect';
@@ -213,6 +215,9 @@ import { useAllLoggedContacts } from '@/hooks/useLastLoggedContacts';
 import { shownStatusMatches } from '@/lib/statusFilter';
 import { contactAgo, isStarred, salesStateOf, type SalesStateView } from '@/lib/leadState';
 import { SelectionModeBar } from './SelectionModeBar';
+
+/** What one group of a split batch reports back (handleQueueForWhatsApp / handleSalesQueue with inSplit). */
+interface SplitQueueResult { queued: number; skipped: QueueSkip[]; offerWarn: string }
 
 interface OutreachTableProps {
   leads: OutreachLead[];
@@ -679,7 +684,15 @@ export function OutreachTable({
   /* The admin's "Queue across team" confirmation — opened only when the ticked leads span more than one owner. */
   const [crossOwnerConfirmOpen, setCrossOwnerConfirmOpen] = useState(false);
   /* 2026-10-15: leads in a Call campaign get WhatsApp only after this question (src/lib/callCampaignGuard.ts). */
-  const [callCampaignConfirm, setCallCampaignConfirm] = useState<{ template: string; count: number; crossOwnerConfirmed: boolean } | null>(null);
+  const [callCampaignConfirm, setCallCampaignConfirm] = useState<{ template: string; count: number; crossOwnerConfirmed: boolean; split?: SplitGroup[] } | null>(null);
+  /* 2026-11-29 (Paul): "Split across templates" — 2 or 3 templates, even or set counts, leads dealt out at random
+     (src/lib/queueTemplateSplit.ts). The plan is drawn when the confirm step opens and that exact plan is what is queued. */
+  const [splitOn, setSplitOn] = useState(false);
+  const [splitTemplates, setSplitTemplates] = useState<string[]>(['', '']);
+  const [splitMode, setSplitMode] = useState<SplitMode>('even');
+  const [splitCounts, setSplitCounts] = useState<number[]>([]);
+  const [splitPlan, setSplitPlan] = useState<SplitGroup[] | null>(null);
+  const [splitBusy, setSplitBusy] = useState(false);
   const [lastContactedLeadId, setLastContactedLeadId] = useState<string | null>(null);
   // Dialog state for the WhatsApp template page
   const [whatsappDialogLead, setWhatsappDialogLead] = useState<OutreachLead | null>(null);
@@ -1575,26 +1588,29 @@ export function OutreachTable({
     });
   };
 
-  const handleSalesQueue = async (template: string, confirmCallCampaign = false) => {
-    if (needsFullList()) return;
+  /* inSplit: one group of a "Split across templates" batch — same checks and same queue, but the result is handed back so
+     the split shows ONE summary (and the selection/dialog are left to the split). */
+  const handleSalesQueue = async (template: string, confirmCallCampaign = false, only?: string[], inSplit = false): Promise<SplitQueueResult | null> => {
+    if (needsFullList()) return null;
     /* 2026-11-16 (Paul): a salesperson queues every approved template, as the admin does. sales_queue_opener decides per lead —
        an opener only to a never-contacted lead, a follow-up only to a lead already in a conversation and never twice. */
-    let ids = Array.from(selectedIds).filter((id) => !isDemoLead(id));
+    let ids = (only ?? Array.from(selectedIds)).filter((id) => !isDemoLead(id));
     /* ⛔ THE REPORT OFFER IS CHECKED BEFORE IT IS QUEUED (competitors, score, report link, not named) — the refused
        leads are listed with their reason; nothing is left to fail at send time. Fails closed. */
     let offerSkips: Array<{ n: number; label: string; names: string[] }> = [];
     let offerWarn = '';
     if (template === REPORT_OFFER_TEMPLATE) {
       const chk = await checkReportOffer(ids);
-      if (!chk.ok) { toast({ title: 'Nothing queued', description: 'Could not check the leads for the report offer, so nothing was queued. Try again.', variant: 'destructive' }); return; }
+      if (!chk.ok) { toast({ title: 'Nothing queued', description: 'Could not check the leads for the report offer, so nothing was queued. Try again.', variant: 'destructive' }); return null; }
       const s = summariseReportOffer(chk, ids, (id) => leads.find((l) => l.id === id)?.business_name || 'Unnamed lead');
       ids = s.okIds;
       offerSkips = s.refused.map((x) => ({ n: x.names.length, label: x.label, names: x.names }));
       offerWarn = s.warnings.map((w) => `${w.names.length} ${w.label}`).join('; ');
     }
     const r = ids.length ? await salesQueueOpener(ids, template, confirmCallCampaign) : { ok: true as const, queued: 0, skipped: {} };
-    if (!r.ok) { toast({ title: 'Nothing queued', description: refusalText(r.error), variant: 'destructive' }); return; }
+    if (!r.ok) { toast({ title: 'Nothing queued', description: refusalText(r.error), variant: 'destructive' }); return null; }
     const skipList = [...offerSkips, ...Object.entries((r.skipped ?? {}) as Record<string, number>).map(([k, n]) => ({ n, label: QUEUE_SKIP_LABEL[k] ?? k }))];
+    if (inSplit) return { queued: Number(r.queued ?? 0), skipped: skipList, offerWarn };
     const skipped = skipList.map((s) => `${s.n} ${s.label}`).join(' · ');
     /* The batch is kept for this tab and shown on the queue summary and page — so "Queued 0" says why. */
     recordQueueBatch(Number(r.queued ?? 0), skipList);
@@ -1608,41 +1624,51 @@ export function OutreachTable({
     setQueueDialogOpen(false);
     onRefreshLeads?.();
     announceQueueChanged();
+    return null;
   };
 
-  const handleQueueForWhatsApp = async (template: string, opts: { crossOwnerConfirmed?: boolean; callCampaignConfirmed?: boolean } = {}) => {
-    if (needsFullList()) return;
-    if (selectedIds.size === 0 || !onUpdateLead) return;
+  /* opts.only + opts.inSplit: one group of a split batch (handleQueueSplit). Every check below runs on that group exactly
+     as it runs on a one-template batch; only the summary, the selection and the dialog are left to the split. */
+  const handleQueueForWhatsApp = async (template: string, opts: { crossOwnerConfirmed?: boolean; callCampaignConfirmed?: boolean; only?: string[]; inSplit?: boolean } = {}): Promise<SplitQueueResult | null> => {
+    if (needsFullList()) return null;
+    const batchIds = opts.only ?? Array.from(selectedIds);
+    const batchSet = new Set(batchIds);
+    if (batchIds.length === 0 || !onUpdateLead) return null;
     /* ⛔ WHOSE LEADS THIS WOULD MESSAGE (2026-10-05, src/lib/outreachOwnerScope.ts). A salesperson's batch holding
        anything not theirs is refused outright (the server refuses it again: sales_queue_opener → not_yours). The
        admin's batch spanning more than one owner goes only after "Queue across team" — checked HERE as well as
        in the dialog, so no other caller of this handler can skip it. */
-    const ownerCheck = contactScopeCheck(leads.filter((l) => selectedIds.has(l.id)), role, user?.id);
-    if (ownerCheck.refuse) { toast({ title: 'Nothing queued', description: 'Only your own leads can be queued.', variant: 'destructive' }); return; }
-    if (ownerCheck.needsConfirm && !opts.crossOwnerConfirmed) { setCrossOwnerConfirmOpen(true); return; }
+    const ownerCheck = contactScopeCheck(leads.filter((l) => batchSet.has(l.id)), role, user?.id);
+    if (ownerCheck.refuse) { toast({ title: 'Nothing queued', description: 'Only your own leads can be queued.', variant: 'destructive' }); return null; }
+    if (ownerCheck.needsConfirm && !opts.crossOwnerConfirmed) { setCrossOwnerConfirmOpen(true); return null; }
     /* Refuse an unset template here as well as disabling the button. Stamping '' on a batch of leads
        would queue them with no template, and the drainer would then flag every one of them. */
-    if (!template) { toast({ title: 'No template chosen', description: 'Pick a template before queueing.', variant: 'destructive' }); return; }
-    if (STALE_OFFER_TEMPLATES.has(template)) { toast({ title: 'Template not queued', description: 'That template quotes the old price, so it is blocked. Pick another.', variant: 'destructive' }); return; }
+    if (!template) { toast({ title: 'No template chosen', description: 'Pick a template before queueing.', variant: 'destructive' }); return null; }
+    if (STALE_OFFER_TEMPLATES.has(template)) { toast({ title: 'Template not queued', description: 'That template quotes the old price, so it is blocked. Pick another.', variant: 'destructive' }); return null; }
     /* ⛔ A CALL CAMPAIGN'S LEADS GET WHATSAPP ONLY WHEN THE PERSON SAYS SO (2026-10-15). Fails closed. */
     if (!opts.callCampaignConfirmed) {
-      const cc = await callCampaignLeads(supabase, leads.filter((l) => selectedIds.has(l.id)));
-      if (!cc.ok) { toast({ title: 'Nothing queued', description: 'Could not check which campaigns these leads are in, so nothing was queued. Try again.', variant: 'destructive' }); return; }
-      if (cc.leads.length > 0) { setCallCampaignConfirm({ template, count: cc.leads.length, crossOwnerConfirmed: !!opts.crossOwnerConfirmed }); return; }
+      const cc = await callCampaignLeads(supabase, leads.filter((l) => batchSet.has(l.id)));
+      if (!cc.ok) { toast({ title: 'Nothing queued', description: 'Could not check which campaigns these leads are in, so nothing was queued. Try again.', variant: 'destructive' }); return null; }
+      if (cc.leads.length > 0) { setCallCampaignConfirm({ template, count: cc.leads.length, crossOwnerConfirmed: !!opts.crossOwnerConfirmed }); return null; }
     }
     /* The OPENER follow-up drains in its OWN lane (contact_followup_queued_at), NOT the status=queued
        opener path: that path's already_sent guard refuses any lead with prior WhatsApp — which every
        Contacted business has — and forces status→initial_contact on send. Route it separately. */
-    if (template === 'contact_followup' && perms.queueControls) { await handleQueueContactFollowup(); return; }
+    if (template === 'contact_followup' && perms.queueControls) {
+      /* Its own lane — never one side of a split (NOT_SPLITTABLE; the split refuses it before getting here). */
+      if (opts.inSplit) return null;
+      await handleQueueContactFollowup(); return null;
+    }
     /* ⛔ THE TEMPLATE CHOSEN FOR THIS BATCH IS THE TEMPLATE QUEUED — either approved opener, exactly
-       as picked (no selected opener, no split, no substitute). Only a Meta-pending opener is refused. */
-    if (openerBlocked(template)) { toast({ title: 'Template not queued', description: 'This opener is waiting on Meta approval — a send would fail.', variant: 'destructive' }); return; }
+       as picked (no selected opener, no hidden split, no substitute). A "Split across templates" batch is the person's own
+       choice: each group arrives here with the one template that group was dealt. Only a Meta-pending opener is refused. */
+    if (openerBlocked(template)) { toast({ title: 'Template not queued', description: 'This opener is waiting on Meta approval — a send would fail.', variant: 'destructive' }); return null; }
     /* A salesperson cannot write the lead rows: sales_queue_opener stores this template on each of
        their never-contacted leads and queues it, with the same contact-history, UK-mobile, opt-out
        and ownership checks — and reports every skip. */
-    if (!perms.queueControls) { await handleSalesQueue(template, !!opts.callCampaignConfirmed); return; }
+    if (!perms.queueControls) return handleSalesQueue(template, !!opts.callCampaignConfirmed, opts.only, !!opts.inSplit);
     const now = new Date().toISOString();
-    const ids = Array.from(selectedIds);
+    const ids = batchIds;
     const leadOf = (id: string) => leads.find((l) => l.id === id);
     /* ⛔ THE REPORT OFFER IS CHECKED BEFORE IT IS QUEUED (2026-10-14) — same rule as the sales path above. */
     let idsToQueue = ids;
@@ -1650,7 +1676,7 @@ export function OutreachTable({
     let offerWarn = '';
     if (template === REPORT_OFFER_TEMPLATE) {
       const chk = await checkReportOffer(ids);
-      if (!chk.ok) { toast({ title: 'Nothing queued', description: 'Could not check the leads for the report offer, so nothing was queued. Try again.', variant: 'destructive' }); return; }
+      if (!chk.ok) { toast({ title: 'Nothing queued', description: 'Could not check the leads for the report offer, so nothing was queued. Try again.', variant: 'destructive' }); return null; }
       const s = summariseReportOffer(chk, ids, (id) => leadOf(id)?.business_name || 'Unnamed lead');
       idsToQueue = s.okIds;
       offerSkips = s.refused.map((x) => ({ n: x.names.length, label: x.label, names: x.names }));
@@ -1695,7 +1721,7 @@ export function OutreachTable({
           description: 'Nothing was queued. This check is what stops a business being messaged twice, so the queue will not run without it.',
           variant: 'destructive',
         });
-        return;
+        return null;
       }
       /* Compared on bare digits - the endpoint normalises both conventions, so nothing here needs to
          know that whatsapp_messages stores '447…' and contact_suppressions stores '+447…'. */
@@ -1792,6 +1818,12 @@ export function OutreachTable({
       skipLine('opted_out', 'asked not to be contacted'),
       ...(Object.keys(notReachable) as ColdNotEligibleReason[]).map((r) => ({ n: notReachable[r].length, label: COLD_NOT_ELIGIBLE_LABEL[r], names: notReachable[r] })),
     ];
+    if (opts.inSplit) {
+      /* The split waits for this group's writes before it reports, so its one summary is true when it is shown. */
+      await Promise.allSettled(writes);
+      announceQueueChanged();
+      return { queued: queuedCount, skipped: skippedLines, offerWarn };
+    }
     recordQueueBatch(queuedCount, skippedLines);
     /* The one queue (both roles) re-reads once the writes have landed. */
     void Promise.allSettled(writes).then(() => announceQueueChanged());
@@ -1807,6 +1839,71 @@ export function OutreachTable({
     toast({
       title: `Queued ${queuedCount} for WhatsApp`,
       description: `Template: ${tmplLabel}. ${skippedTotal > 0 ? `${skippedTotal} skipped${notes ? ': ' + notes + '.' : '.'} ` : ''}${offerWarn ? `Check: ${offerWarn}. ` : ''}Sends within the daily 7am–9:30pm UK window, at the queue's daily cap (shown live on the queue panel).`,
+    });
+    return null;
+  };
+
+  /* ── Split across templates (Paul, 2026-11-29; src/lib/queueTemplateSplit.ts) ──────────────────────────────────────
+     The plan (which lead gets which template) is drawn ONCE, at random, when the confirm step opens; that exact plan is
+     queued. Each group then goes through handleQueueForWhatsApp with its own template, so nothing about the queue,
+     its checks or its limits differs from a one-template batch. */
+  const splitTemplateLabel = (t: string) => WHATSAPP_TEMPLATES.find((x) => x.value === t)?.label ?? t;
+  const splitCountsNow = splitMode === 'even' ? evenCounts(selectedIds.size, splitTemplates.length) : splitCounts;
+  const splitTemplateRefusal = (t: string): string | null => {
+    if (!t) return null;
+    if (NOT_SPLITTABLE.has(t)) return `${splitTemplateLabel(t)} has its own follow-up lane and can't be split.`;
+    if (STALE_OFFER_TEMPLATES.has(t)) return `${splitTemplateLabel(t)} quotes the old price, so it is blocked.`;
+    if (openerBlocked(t)) return `${splitTemplateLabel(t)} is waiting on Meta approval.`;
+    if (manualOnly(t)) return `${splitTemplateLabel(t)} is sent by hand only, never queued.`;
+    return null;
+  };
+  const splitIssue = splitOn
+    ? (splitTemplates.map(splitTemplateRefusal).find(Boolean) ?? splitProblem(splitTemplates, splitCountsNow, selectedIds.size))
+    : null;
+  const openSplitConfirm = () => {
+    if (needsFullList() || splitIssue) return;
+    setSplitPlan(assignSplit(Array.from(selectedIds), splitTemplates, splitCountsNow, cryptoRng()));
+  };
+  const handleQueueSplit = async (plan: SplitGroup[], opts: { crossOwnerConfirmed?: boolean; callCampaignConfirmed?: boolean } = {}) => {
+    if (needsFullList()) return;
+    const all = plan.flatMap((g) => g.ids);
+    const allSet = new Set(all);
+    const refusal = plan.map((g) => splitTemplateRefusal(g.template) ?? (g.template ? null : 'A group has no template.')).find(Boolean);
+    if (refusal) { toast({ title: 'Nothing queued', description: refusal, variant: 'destructive' }); return; }
+    /* The same two questions a one-template batch asks, asked ONCE for the whole split, before any group is queued. */
+    const ownerCheck = contactScopeCheck(leads.filter((l) => allSet.has(l.id)), role, user?.id);
+    if (ownerCheck.refuse) { toast({ title: 'Nothing queued', description: 'Only your own leads can be queued.', variant: 'destructive' }); return; }
+    if (ownerCheck.needsConfirm && !opts.crossOwnerConfirmed) { toast({ title: 'Nothing queued', description: 'These include leads other people own. Confirm "Queue split across team" first.', variant: 'destructive' }); return; }
+    if (!opts.callCampaignConfirmed) {
+      const cc = await callCampaignLeads(supabase, leads.filter((l) => allSet.has(l.id)));
+      if (!cc.ok) { toast({ title: 'Nothing queued', description: 'Could not check which campaigns these leads are in, so nothing was queued. Try again.', variant: 'destructive' }); return; }
+      if (cc.leads.length > 0) { setSplitPlan(null); setCallCampaignConfirm({ template: '', count: cc.leads.length, crossOwnerConfirmed: !!opts.crossOwnerConfirmed, split: plan }); return; }
+    }
+    setSplitBusy(true);
+    const done: Array<{ template: string; queued: number; skipped: QueueSkip[]; offerWarn: string; failed: boolean }> = [];
+    try {
+      for (const g of plan) {
+        const r = await handleQueueForWhatsApp(g.template, { crossOwnerConfirmed: true, callCampaignConfirmed: true, only: g.ids, inSplit: true });
+        done.push({ template: g.template, queued: r?.queued ?? 0, skipped: r?.skipped ?? [], offerWarn: r?.offerWarn ?? '', failed: !r });
+      }
+    } finally {
+      setSplitBusy(false);
+    }
+    const total = done.reduce((s, d) => s + d.queued, 0);
+    /* One batch record for the queue summary; each skip line says which template's group it came from. */
+    recordQueueBatch(total, done.flatMap((d) => d.skipped.filter((s) => s.n > 0).map((s) => ({ ...s, label: `${s.label} (${splitTemplateLabel(d.template)})` }))));
+    setSplitPlan(null);
+    setSelectedIds(new Set());
+    setQueueDialogOpen(false);
+    onRefreshLeads?.();
+    announceQueueChanged();
+    const perTemplate = done.map((d, i) => `${splitTemplateLabel(d.template)}: ${d.failed ? 'not queued' : `${d.queued} of ${plan[i].ids.length}`}`).join(' · ');
+    const skippedN = all.length - total;
+    const warn = done.map((d) => d.offerWarn).filter(Boolean).join('; ');
+    toast({
+      title: `Queued ${total} for WhatsApp, split across ${plan.length} templates`,
+      description: `${perTemplate}. ${skippedN > 0 ? `${skippedN} skipped by the usual checks (see the queue summary). ` : ''}${warn ? `Check: ${warn}. ` : ''}Sends within the daily 7am–9:30pm UK window, at the queue's daily cap.`,
+      variant: total ? undefined : 'destructive',
     });
   };
 
@@ -3821,15 +3918,18 @@ export function OutreachTable({
 
       {/* Bulk "Queue WhatsApp" template picker — choose the template at queue-time. */}
       <Dialog open={queueDialogOpen} onOpenChange={setQueueDialogOpen}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className={splitOn ? 'sm:max-w-md' : 'sm:max-w-sm'}>
           <DialogHero
             icon={MessageSquare}
             tone="blue"
             title={<>Queue {selectedIds.size} for WhatsApp</>}
-            subtitle={perms.queueControls
+            subtitle={splitOn
+                ? 'Each lead gets one of these templates, picked at random, and that exact template is sent. The usual checks run on every lead.'
+                : perms.queueControls
                 ? 'Choose the approved template to send. It’s applied to all selected leads, and that exact template is sent.'
                 : 'Choose the approved template to send. An opener goes only to your never-contacted leads, a follow-up only to leads already in a conversation (never twice), and that exact template is sent.'}
           />
+          {!splitOn && (
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-muted-foreground">Template</label>
             <Select value={queueTemplate} onValueChange={setQueueTemplate}>
@@ -3853,8 +3953,84 @@ export function OutreachTable({
             <TemplatePreviewButton selected={queueTemplate} />
             <RequestTemplateButton source="queue" />
           </div>
+          )}
+          {/* ── Split across templates (2026-11-29, src/lib/queueTemplateSplit.ts). Off by default; off = the dialog above, unchanged. */}
+          <div className="space-y-2 rounded-md border border-border/60 px-3 py-2" data-testid="queue-split">
+            <label className="flex items-center justify-between gap-2 text-sm font-medium">
+              <span>Split across templates</span>
+              <Switch
+                checked={splitOn}
+                disabled={selectedIds.size < 2}
+                onCheckedChange={(on) => {
+                  setSplitOn(on);
+                  if (on) { setSplitTemplates([queueTemplate && !NOT_SPLITTABLE.has(queueTemplate) ? queueTemplate : '', '']); setSplitMode('even'); setSplitCounts(evenCounts(selectedIds.size, 2)); }
+                }}
+                aria-label="Split across templates"
+              />
+            </label>
+            {!splitOn && <p className="text-[11px] text-muted-foreground">Compare 2 or 3 templates on this batch. Leads are shared out at random, not by list order.</p>}
+            {splitOn && (
+              <div className="space-y-2">
+                {splitTemplates.map((tv, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Select value={tv} onValueChange={(v) => setSplitTemplates((cur) => cur.map((x, j) => (j === i ? v : x)))}>
+                        <SelectTrigger className="h-8 text-xs" aria-label={`Template ${i + 1}`}><SelectValue placeholder={`Template ${i + 1}`} /></SelectTrigger>
+                        <SelectContent>
+                          {WHATSAPP_TEMPLATES.map((t) => {
+                            const taken = splitTemplates.some((x, j) => j !== i && x === t.value);
+                            const no = !!splitTemplateRefusal(t.value);
+                            return (
+                              <SelectItem key={t.value} value={t.value} disabled={taken || no}>
+                                <span className="flex flex-col"><span>{t.label}</span>{taken && <span className="text-[10px] text-muted-foreground">Already in this split</span>}{!taken && no && <span className="text-[10px] text-amber-600">Can’t be queued in a split</span>}</span>
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {splitMode === 'even' ? (
+                      <span className="w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground" data-testid={`queue-split-count-${i}`}>{splitCountsNow[i] ?? 0} leads</span>
+                    ) : (
+                      <Input
+                        type="number" min={1} max={selectedIds.size} inputMode="numeric"
+                        className="h-8 w-16 shrink-0 text-xs tabular-nums"
+                        aria-label={`Leads for template ${i + 1}`}
+                        value={Number.isFinite(splitCounts[i]) ? String(splitCounts[i]) : ''}
+                        onChange={(e) => { const n = e.target.value === '' ? NaN : Math.floor(Number(e.target.value)); setSplitCounts((cur) => cur.map((x, j) => (j === i ? n : x))); }}
+                      />
+                    )}
+                    {splitTemplates.length > 2 && (
+                      <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" aria-label={`Remove template ${i + 1}`}
+                        onClick={() => { setSplitTemplates((cur) => cur.filter((_, j) => j !== i)); setSplitCounts((cur) => cur.filter((_, j) => j !== i)); }}>
+                        ✕
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  {splitTemplates.length < SPLIT_MAX_TEMPLATES && (
+                    <Button variant="outline" size="sm" className="h-7 text-xs"
+                      onClick={() => { setSplitTemplates((cur) => [...cur, '']); setSplitCounts(evenCounts(selectedIds.size, splitTemplates.length + 1)); }}>
+                      + Add a third template
+                    </Button>
+                  )}
+                  <div className="ml-auto flex overflow-hidden rounded-md border text-xs" role="radiogroup" aria-label="How to split">
+                    {(['even', 'counts'] as const).map((m) => (
+                      <button key={m} type="button" role="radio" aria-checked={splitMode === m}
+                        className={`px-2 py-1 ${splitMode === m ? 'bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:bg-muted'}`}
+                        onClick={() => { setSplitMode(m); if (m === 'counts') setSplitCounts(evenCounts(selectedIds.size, splitTemplates.length)); }}>
+                        {m === 'even' ? (splitTemplates.length === 3 ? 'Even split' : '50/50') : 'Set counts'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {splitIssue && <p className="text-[11px] text-amber-700 dark:text-amber-300" data-testid="queue-split-issue">{splitIssue}</p>}
+              </div>
+            )}
+          </div>
           {/* The report offer: who can get it, who cannot (and why), and the warnings — BEFORE the press. */}
-          {queueTemplate === REPORT_OFFER_TEMPLATE && (
+          {!splitOn && queueTemplate === REPORT_OFFER_TEMPLATE && (
             <ReportOfferPreviewBox ids={[...selectedIds]} value={reportOfferPreview} setValue={setReportOfferPreview} nameOf={(id) => leads.find((l) => l.id === id)?.business_name || 'Unnamed lead'} />
           )}
           {/* ⛔ CROSS-OWNER: said BEFORE the press, and the press then asks again (src/lib/outreachOwnerScope.ts). */}
@@ -3866,6 +4042,12 @@ export function OutreachTable({
           )}
           <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setQueueDialogOpen(false)}>Cancel</Button>
+            {splitOn ? (
+              <Button size="sm" disabled={!listComplete || !!splitIssue || selectionOwners.refuse} onClick={openSplitConfirm} data-testid="queue-split-review">
+                <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
+                Review split…
+              </Button>
+            ) : (
             <Button size="sm" disabled={!listComplete || !queueTemplate || openerBlocked(queueTemplate) || manualOnly(queueTemplate) || selectionOwners.refuse}
               variant={selectionOwners.needsConfirm ? 'outline' : 'default'}
               className={selectionOwners.needsConfirm ? 'border-amber-500/70 text-amber-800 dark:text-amber-300' : undefined}
@@ -3873,9 +4055,62 @@ export function OutreachTable({
               <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
               {selectionOwners.needsConfirm ? `Queue ${selectedIds.size} across team…` : `Queue ${selectedIds.size}`}
             </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* The split's confirm step: every template's group and count, BEFORE anything is queued. Cancel is the default focus. */}
+      <AlertDialog open={!!splitPlan} onOpenChange={(o) => { if (!o && !splitBusy) setSplitPlan(null); }}>
+        <AlertDialogContent data-testid="queue-split-confirm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Queue {splitPlan?.reduce((s, g) => s + g.ids.length, 0) ?? 0} split across {splitPlan?.length ?? 0} templates?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 text-sm">
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs text-muted-foreground"><th className="py-1 font-medium">Template</th><th className="py-1 text-right font-medium">Leads</th><th className="py-1 text-right font-medium">Share</th></tr></thead>
+                  <tbody>
+                    {(splitPlan ?? []).map((g) => {
+                      const total = splitPlan!.reduce((s, x) => s + x.ids.length, 0) || 1;
+                      return (
+                        <tr key={g.template} className="border-t border-border/60 text-foreground" data-testid="queue-split-row">
+                          <td className="py-1.5 pr-2">{splitTemplateLabel(g.template)}</td>
+                          <td className="py-1.5 text-right tabular-nums">{g.ids.length}</td>
+                          <td className="py-1.5 text-right tabular-nums text-muted-foreground">{Math.round((g.ids.length / total) * 100)}%</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <p>Leads were shared out at random, not by list order. Each lead keeps its template, and the template reply-rate stats count each one under the template it was sent.</p>
+                <p className="text-muted-foreground">The usual checks still run on every lead (opt-outs, already messaged, duplicates, contact history), so a few may be skipped. Pacing, daily limits and send hours are unchanged.</p>
+                {splitPlan?.some((g) => g.template === INITIAL_OPENER_C) && (
+                  <p className="rounded-md border border-amber-500/60 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid="queue-split-short-note">
+                    {splitPlan.some((g) => g.template === INITIAL_OPENER_A)
+                      ? `${splitTemplateLabel(INITIAL_OPENER_C)} goes out as ${splitTemplateLabel(INITIAL_OPENER_A)} unless the number is rated GREEN when it sends — then both groups get the same message and the comparison tells you nothing.`
+                      : `${splitTemplateLabel(INITIAL_OPENER_C)} goes out as ${splitTemplateLabel(INITIAL_OPENER_A)} unless the number is rated GREEN when it sends. The stats count the template that actually went.`}
+                  </p>
+                )}
+                {selectionOwners.needsConfirm && (
+                  <p className="rounded-md border border-amber-500/60 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300 break-words">
+                    {crossOwnerHeadline('queue WhatsApp', selectedIds.size, selectionOwners.owners)} {ownerGroupsLine(selectionOwners.groups, memberName)}
+                  </p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel autoFocus disabled={splitBusy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={splitBusy}
+              className={selectionOwners.needsConfirm ? 'bg-amber-600 text-white hover:bg-amber-700' : undefined}
+              onClick={(e) => { e.preventDefault(); if (splitPlan) void handleQueueSplit(splitPlan, { crossOwnerConfirmed: selectionOwners.needsConfirm }); }}>
+              {splitBusy ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : null}
+              {selectionOwners.needsConfirm ? 'Queue split across team' : 'Queue split'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* The second, deliberate step for a batch that spans owners. Cancel is the default focus. */}
       <AlertDialog open={!!callCampaignConfirm} onOpenChange={(o) => { if (!o) setCallCampaignConfirm(null); }}>
@@ -3891,7 +4126,8 @@ export function OutreachTable({
               onClick={() => {
                 const c = callCampaignConfirm;
                 setCallCampaignConfirm(null);
-                if (c) void handleQueueForWhatsApp(c.template, { crossOwnerConfirmed: c.crossOwnerConfirmed, callCampaignConfirmed: true });
+                if (c?.split) void handleQueueSplit(c.split, { crossOwnerConfirmed: c.crossOwnerConfirmed, callCampaignConfirmed: true });
+                else if (c) void handleQueueForWhatsApp(c.template, { crossOwnerConfirmed: c.crossOwnerConfirmed, callCampaignConfirmed: true });
               }}>
               Queue WhatsApp anyway
             </AlertDialogAction>
