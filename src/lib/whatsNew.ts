@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-11-29-inbox-paste-image', date: '2026-11-29', title: 'Inbox: paste an image straight into a reply', audience: 'all',
+    body: 'In an Inbox WhatsApp reply, press Ctrl+V (Cmd+V on a Mac) with an image copied, for example a screenshot. It is attached exactly as if you had used the paperclip: you see the preview, can add a caption, and nothing goes until you press Send. Pasting text works as before.',
+    report: {
+      added: ['Pasting an image into the Inbox reply box attaches it, the same as "Attach a file".'],
+      changed: [],
+      removed: [],
+      effect: 'Quicker to send a screenshot. Same size and type limits as the paperclip (JPG or PNG images up to 5 MB); copying from Excel or Word still pastes the text.',
+    } },
   { id: '2026-11-29-queue-template-split', date: '2026-11-29', title: 'Queue WhatsApp: split a batch across 2 or 3 templates', audience: 'all',
     body: 'Queue WhatsApp has a new switch: "Split across templates". Pick 2 or 3 approved templates and a split (50/50, or set the counts). Leads are shared out at random, not by list order, and a confirm step shows how many each template gets before anything is queued. The template reply-rate stats then compare them on the same kind of leads.',
     report: {
