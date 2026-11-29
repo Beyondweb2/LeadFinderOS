@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { forwardRef, memo, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { FileText, Film, Loader2, Paperclip, RefreshCw, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,9 +28,13 @@ export interface AttachmentPickerProps {
   onSend: (file: File, caption: string, sendId: string) => Promise<{ ok: boolean; error?: string; reason?: string; retryable?: boolean }>;
 }
 
+/** Lets the reply box hand over a pasted image: staged exactly like a picked file. Returns false when
+ *  it was not taken (a send is in flight). */
+export interface AttachmentPickerHandle { stage: (file: File) => boolean }
+
 interface Staged { file: File; kind: AttachmentKind; label: string; url: string | null; sendId: string }
 
-export const AttachmentPicker = memo(function AttachmentPicker({ disabled, onActiveChange, onSend }: AttachmentPickerProps) {
+export const AttachmentPicker = memo(forwardRef<AttachmentPickerHandle, AttachmentPickerProps>(function AttachmentPicker({ disabled, onActiveChange, onSend }, ref) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [staged, setStaged] = useState<Staged | null>(null);
   const [caption, setCaption] = useState('');
@@ -61,6 +65,12 @@ export const AttachmentPicker = memo(function AttachmentPicker({ disabled, onAct
       sendId: crypto.randomUUID(),
     });
   };
+
+  /* A pasted image goes through the SAME pick(): same checks, same preview, same caption, same Send. */
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const blocked = !!disabled || sending;
+  useImperativeHandle(ref, () => ({ stage: (file: File) => { if (blocked) return false; pickRef.current(file); return true; } }), [blocked]);
 
   const send = async () => {
     if (!staged || sending) return;
@@ -136,4 +146,4 @@ export const AttachmentPicker = memo(function AttachmentPicker({ disabled, onAct
       {error && <p className="text-[11px] text-destructive" role="alert">{error.text}</p>}
     </div>
   );
-});
+}));

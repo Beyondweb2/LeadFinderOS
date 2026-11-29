@@ -47,7 +47,7 @@ import { WhatsAppTemplateMessage } from '@/components/WhatsAppTemplateMessage';
 import { Button } from '@/components/ui/button';
 import { InboxComposer } from '@/components/InboxComposer';
 import { VoiceNoteRecorder } from '@/components/VoiceNoteRecorder';
-import { AttachmentPicker } from '@/components/AttachmentPicker';
+import { AttachmentPicker, type AttachmentPickerHandle } from '@/components/AttachmentPicker';
 import { MessageMedia, isPlayableVoice, showsAttachment } from '@/components/WhatsAppMedia';
 import { VoiceNoteScriptButton } from '@/components/VoiceNoteScriptButton';
 import { voiceSendErrorMessage } from '@/lib/voiceNote';
@@ -2250,6 +2250,9 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
   const [voiceActive, setVoiceActive] = useState(false);
   /* The attachment picker holds the row while a file is staged (the same rule). */
   const [attachActive, setAttachActive] = useState(false);
+  /* Ctrl+V of an image in the reply box stages it in the paperclip, as if picked (src/lib/pastedAttachment.ts). */
+  const attachRef = useRef<AttachmentPickerHandle>(null);
+  const pasteFile = useCallback((file: File) => attachRef.current?.stage(file) ?? false, []);
   /* The approved-template sender is secondary INSIDE the window (free text works); it opens on demand
      there and is always shown outside it, where it is the only way to send. Closed on thread switch. */
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -3171,12 +3174,13 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
                           queueHint={queueHint}
                           typingPhone={active.phone}
                           onTyping={markTyping}
+                          onPasteFile={!sms && active.leadId && replyOpen ? pasteFile : undefined}
                         />
                       </div>
                       {/* Files are never queued: outside their send hours the paperclip is not offered (the server refuses it too). */}
                       {!sms && active.leadId && replyOpen && (
                         <div className={cn('contents', voiceActive && '[&>*]:hidden')}>
-                          <AttachmentPicker key={active.key} disabled={sending} onActiveChange={setAttachActive} onSend={sendAttachment} />
+                          <AttachmentPicker key={active.key} ref={attachRef} disabled={sending} onActiveChange={setAttachActive} onSend={sendAttachment} />
                         </div>
                       )}
                       {!sms && active.leadId && (

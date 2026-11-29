@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Textarea } from '@/components/ui/textarea';
+import { pastedImageFile } from '@/lib/pastedAttachment';
 import { Button } from '@/components/ui/button';
 import { Clock, Loader2, Send } from 'lucide-react';
 
@@ -60,10 +61,13 @@ export interface InboxComposerProps {
   /** Level 2: "a person is typing here" (the parent throttles it), so no automatic AI reply goes into this conversation. */
   typingPhone?: string;
   onTyping?: (phone: string) => void;
+  /** A pasted image (src/lib/pastedAttachment.ts) goes to the paperclip. Returns true when it was staged.
+   *  Absent where files cannot be sent; text paste is untouched either way. */
+  onPasteFile?: (file: File) => boolean;
 }
 
 export const InboxComposer = memo(function InboxComposer({
-  convKey, initialText, sending, onPersist, onSend, queueHint, typingPhone, onTyping,
+  convKey, initialText, sending, onPersist, onSend, queueHint, typingPhone, onTyping, onPasteFile,
 }: InboxComposerProps) {
   const [value, setValue] = useState(initialText);
 
@@ -127,6 +131,11 @@ export const InboxComposer = memo(function InboxComposer({
         value={value}
         onChange={(e) => change(e.target.value)}
         onBlur={flush}
+        onPaste={(e) => {
+          if (!onPasteFile) return;
+          const file = pastedImageFile(e.clipboardData);
+          if (file && onPasteFile(file)) e.preventDefault();
+        }}
         placeholder={queueHint ? `Type a reply — queued, ${queueHint}` : 'Type a reply…'}
         className="min-h-[44px] max-h-32 flex-1 resize-none"
         maxLength={4000}
