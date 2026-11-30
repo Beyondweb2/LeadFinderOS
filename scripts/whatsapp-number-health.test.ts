@@ -44,7 +44,7 @@ ok(tierWords('TIER_1K') === '1,000 new people a day' && tierWords('TIER_UNLIMITE
 console.log('wiring');
 const q = read('supabase/functions/process-whatsapp-queue/index.ts');
 ok(/queuePauseVerdict\(rows,/.test(q), 'the queue still pauses itself for real danger (queuePauseRules.ts)');
-ok(/SEND_GAP_JITTER_LOW \+ Math\.random\(\)/.test(q), 'the random gap is unchanged');
+ok(/evenPaceGapMin\(/.test(q), 'the random gap is the even pace (2026-11-30, whatsappPace.ts)');
 const w = read('supabase/functions/whatsapp-number-health/index.ts');
 ok(/requireAdmin\(req, /.test(w) && /x-cron-secret/.test(w), 'the watcher is cron or admin only');
 ok(!/\.send|messages`/.test(w) && !/console\.(log|error|warn)\([^)]*token/i.test(w), 'the watcher sends nothing and never logs the token');

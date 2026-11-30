@@ -25,7 +25,7 @@
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import { isColdOutreachTemplate } from './coldOutreach.ts';
 import { localDayStartUtc, MARKET_NAME, windowForMarket, type CountrySetting, type CountrySettings, type Market } from './outreachMarkets.ts';
-import { COLD_HOURLY_MAX, hourCapRetryAt, numberCapWord, numberDailyCap, type NumberMeta } from './whatsappQualityCap.ts';
+import { COLD_HOURLY_MAX, hourCapRetryAt, numberCapWord, numberDailyCap, tierRoomLeft, type NumberMeta } from './whatsappQualityCap.ts';
 import type { HealthState } from './whatsappNumberHealth.ts';
 
 /** A country with no cap of its own, abroad. On a sending path absent is never "unlimited". */
@@ -198,7 +198,16 @@ export function numberColdState(facts: Pick<ColdFacts, 'sends' | 'meta'>, now: D
   const used = teamColdCount(facts.sends, now);
   const times = facts.sends.map((r) => Date.parse(r.created_at)).filter(Number.isFinite);
   const lastHour = times.filter((t) => t > now.getTime() - 3_600_000 && t <= now.getTime()).length;
-  const base = { used, cap, rating, safety: v.safety, lastHour, hourMax: COLD_HOURLY_MAX, left: Math.max(0, cap - used) };
+  /* 2026-11-30: Meta's tier counts new conversations over a ROLLING 24 hours, so the tier's room is checked as well as today. */
+  const tierRoom = tierRoomLeft(v.tierLimit ?? null, times, now);
+  const left = Math.max(0, Math.min(cap - used, tierRoom ?? Number.POSITIVE_INFINITY));
+  const base = { used, cap, rating, safety: v.safety, lastHour, hourMax: COLD_HOURLY_MAX, left };
+  if (tierRoom != null && tierRoom <= 0 && used < cap) {
+    const inDay = times.filter((x) => x > now.getTime() - 24 * 3_600_000 && x <= now.getTime()).sort((a, b) => a - b);
+    const freesAt = new Date((inDay[Math.max(0, inDay.length - (v.tierLimit as number))] ?? now.getTime()) + 24 * 3_600_000);
+    return { ...base, block: { code: 'quality_cap', retryAt: freesAt,
+      reason: `Meta's limit for the number (${v.tierLimit} new conversations in 24 hours) is used. The rest stay queued and send once there is room.` } };
+  }
   if (used >= cap) {
     const tomorrow = new Date(localDayStartUtc(LONDON, now).getTime() + 25 * 3_600_000);
     return { ...base, block: { code: 'quality_cap', retryAt: marketDay('UK', null, tomorrow).windowOpen,

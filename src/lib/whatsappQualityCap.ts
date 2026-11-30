@@ -10,16 +10,16 @@
    The reading is the cached read-only Graph API reading whatsapp-number-health stores every 15 minutes. Nothing here calls Meta.
    ⛔ PURE, relative imports only: the queue, send-whatsapp-message and inbox-scheduled-send reach it through the cold guard.
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
-import { HEALTH_STALE_AFTER_MIN, numberLimited, tierRank, tierWords } from './whatsappNumberHealth.ts';
+import { HEALTH_STALE_AFTER_MIN, numberLimited, tierLimit, tierRank, tierWords } from './whatsappNumberHealth.ts';
 
 /** Cold messages a London day for the whole number (Paul, 2026-11-23). */
 export const NUMBER_DAILY_COLD_CAP = 200;
 /** The safety net: Meta lowered the limit or flagged the number, or we cannot read it. */
 export const SAFETY_DAILY_COLD_CAP = 60;
-/** The most cold messages in any rolling hour. */
-export const COLD_HOURLY_MAX = 20;
-/** The shortest gap between two queue sends: 60 / COLD_HOURLY_MAX, so a short window left can never burst. */
-export const COLD_MIN_GAP_MIN = 3;
+/** The most cold messages in any rolling hour. 2026-11-30 (Paul: 200 in an 8-hour day, one every 2–3 minutes): 20 → 30. */
+export const COLD_HOURLY_MAX = 30;
+/** The shortest gap between two queue sends: 60 / COLD_HOURLY_MAX, so a short window left can never burst (3 → 2 on 2026-11-30). */
+export const COLD_MIN_GAP_MIN = 2;
 /** The messaging tier the 200 was set on. A tier below it is "Meta lowered our messaging limit". */
 export const BASELINE_TIER = 'TIER_2K';
 
@@ -31,7 +31,8 @@ export interface NumberMeta {
   meta_health_ok_at?: string | null;
 }
 
-export interface NumberCapVerdict { cap: number; safety: string | null }
+/** tierLimit = Meta's own limit on NEW conversations in any rolling 24 hours, from the stored tier (null = unlimited / not read). */
+export interface NumberCapVerdict { cap: number; safety: string | null; tierLimit?: number | null }
 
 /** Why the safety net is on, from what Meta says (null = Meta says nothing wrong). Readability is separate (numberDailyCap).
  *  Meta's can_send_message LIMITED is NOT in here: the number has read LIMITED since 2 Nov while delivering normally. */
@@ -54,7 +55,18 @@ export function numberDailyCap(m: NumberMeta | null | undefined, now: Date = new
   if (!m || !Number.isFinite(okAt) || now.getTime() - okAt > HEALTH_STALE_AFTER_MIN * 60_000) {
     return { cap: SAFETY_DAILY_COLD_CAP, safety: "Meta's reading of the number could not be read" };
   }
-  return { cap: NUMBER_DAILY_COLD_CAP, safety: null };
+  /* 2026-11-30 (Paul: "stay under the number's Meta daily limit, read the current tier"): never above the tier's own limit. */
+  const tl = tierLimit(m?.meta_messaging_tier);
+  return { cap: tl != null ? Math.min(NUMBER_DAILY_COLD_CAP, tl) : NUMBER_DAILY_COLD_CAP, safety: null, tierLimit: tl };
+}
+
+/** What Meta's tier still allows: its limit less the cold sends in the last 24 hours (Meta counts a ROLLING 24 hours, not the
+ *  London day). null = no tier limit known (the daily cap alone applies; an unread tier is already the safety net). */
+export function tierRoomLeft(limit: number | null | undefined, sendTimesMs: readonly number[], now: Date = new Date()): number | null {
+  if (limit == null || !Number.isFinite(limit)) return null;
+  const dayAgo = now.getTime() - 24 * 3_600_000;
+  const used = sendTimesMs.filter((t) => t > dayAgo && t <= now.getTime()).length;
+  return Math.max(0, limit - used);
 }
 
 /** The words the screens show beside the cap. */

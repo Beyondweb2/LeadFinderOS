@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-11-30-queue-pace-200', date: '2026-11-30', title: 'WhatsApp queue: about one message every 2–3 minutes', audience: 'admin',
+    body: 'The queue now spreads what is actually queued over the first 8 hours of the day (07:00 to 15:00), about one message every 2 to 3 minutes with a small random gap, so 200 can clear in a day. It never goes faster than one every 2 minutes or 30 an hour, never past the number’s daily limit (200, and never above Meta’s own limit for the number), and anything left over waits for tomorrow. It pauses itself and emails you if Meta drops the quality rating to yellow or red (it starts again by itself once the rating is green), or if failures suddenly jump. Quiet hours and each lead’s own time zone are unchanged.',
+    report: {
+      added: ['The queue pauses on any quality drop to yellow or red, and on a failure spike (12 of the last 20).', 'Australian mobiles go through the queue again while Australia’s WhatsApp switch is on.'],
+      changed: ['Queue pace: about 2–3 minutes apart (was 3–7), aimed at finishing by 15:00.', 'Outreach: queueing a big selection no longer shows a stack of "Failed to fetch" errors.', 'Outreach: the City, postcode, area box finds Australian leads by city (Sydney) or state (NSW).', 'Web devs / agencies: replies to Australian leads may carry the leadfinderos.com link.'],
+      removed: [],
+      effect: 'About 200 messages a day instead of about 110 by mid-afternoon. Same window, same per-lead time zones, same template split and order.',
+    } },
   { id: '2026-11-30-au-leads-shown', date: '2026-11-30', title: 'Australian leads now show in Outreach and Find leads', audience: 'all',
     body: 'Leads with an Australian mobile or landline (+61) were hidden behind "N we can’t call hidden" because browser calling does not cover Australia. They now show in their campaign as normal. They are never offered by "Open next ready" (that is for calls), and 1300 / 1800 numbers stay hidden.',
     report: {

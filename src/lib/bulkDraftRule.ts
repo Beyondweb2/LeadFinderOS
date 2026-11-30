@@ -18,6 +18,7 @@
 import { HOSTILE_WORDS, NEVER_AUTO_KEYS, PRICE_OR_PROOF, draftFactsFromRow } from './aiAutoSend.ts';
 import { PLAYBOOK, NEEDS_YOU_INTENTS } from './replyPlaybook.ts';
 import { isOptOut } from './replyTriage.ts';
+import { AU_ALWAYS_REFUSED_WORDS } from './prospectOnlyLift.ts';
 
 export interface BulkRuleFacts {
   kind: string | null | undefined;
@@ -28,6 +29,8 @@ export interface BulkRuleFacts {
   inboundType: string | null | undefined;
   /** The lead or the number is in a prospect-only country (prospectOnly.ts). */
   prospectOnly: boolean;
+  /** The lead's campaign is LeadFinderOS-style (prospectOnlyLiftedFor): its link and sign-up words are allowed, a price never. */
+  prospectOnlyLifted?: boolean;
 }
 
 /* The groups, each with the words the results panel shows. */
@@ -81,6 +84,6 @@ export function bulkDraftRefusal(f: BulkRuleFacts): string | null {
   if (isKey(PROMISE_KEYS)) return BULK_SKIP.promise;
   if (d.problems.length > 0 || d.usedFallback || isKey(UNSURE_KEYS)) return BULK_SKIP.low_confidence;
   if (pb?.factual || NEVER_AUTO_KEYS.has(key)) return BULK_SKIP.fact;
-  if (f.prospectOnly && AU_REFUSED_WORDS.test(text)) return BULK_SKIP.australia;
+  if (f.prospectOnly && (f.prospectOnlyLifted === true ? AU_ALWAYS_REFUSED_WORDS : AU_REFUSED_WORDS).test(text)) return BULK_SKIP.australia;
   return null;
 }

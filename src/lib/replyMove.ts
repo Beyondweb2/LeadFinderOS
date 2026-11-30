@@ -173,6 +173,9 @@ export interface MoveEvidence {
   websiteUrl?: string | null;
   /** A prospect-only country (prospectOnly.ts, Australia): never a price, the guarantee or a sign-up in a draft. */
   prospectOnly?: boolean;
+  /** 2026-11-30: the lead's campaign is LeadFinderOS-style (prospectOnlyLiftedFor): "sign up" / the leadfinderos.com link may be
+   *  said; a price and the guarantee still may not. */
+  prospectOnlyLifted?: boolean;
   /** The lead's own report link (findable.live/r/<code>), set ONLY when its audit has a finished run (loadAuditContext).
    *  Absent = the audit is not ready: the pitch carries no link and the draft is flagged audit pending. */
   reportUrl?: string | null;
@@ -770,10 +773,12 @@ const OFFER_WORDS = /£|\bmoney\s+back\b|\bguarantee|\bsign[\s-]?up\b|\bpayments
 /** ⛔ PROSPECT-ONLY (Australia, prospectOnly.ts; Paul 2026-10-23): a plan that would say a price, the guarantee or a sign-up
  *  is Needs you with NO draft; any other plan may not state a price. Judged on what the plan would SAY (its guide, its
  *  fixed text, its points) and its topic, never on a list of intents, so a new price line is caught too. */
-export function prospectOnlyPlan(p: MovePlan, e: Pick<MoveEvidence, 'prospectOnly'>): MovePlan {
+/** The same words less "sign up", for a LeadFinderOS-style campaign (prospectOnly.ts prospectOnlyLiftedFor). */
+const OFFER_WORDS_LIFTED = /£|\bmoney\s+back\b|\bguarantee|\bpayments?\b|\ba\s+month\b/i;
+export function prospectOnlyPlan(p: MovePlan, e: Pick<MoveEvidence, 'prospectOnly'> & Partial<Pick<MoveEvidence, 'prospectOnlyLifted'>>): MovePlan {
   if (!e.prospectOnly) return p;
   const says = [p.guide ?? '', p.fixedText ?? '', ...p.points].join(' ');
-  if (OFFER_WORDS.test(says) || (p.topic && PRICE_FAMILY.has(p.topic)) || p.confidence) {
+  if ((e.prospectOnlyLifted === true ? OFFER_WORDS_LIFTED : OFFER_WORDS).test(says) || (p.topic && PRICE_FAMILY.has(p.topic)) || p.confidence) {
     return { ...p, autoDraft: false, noDraft: true, fixedText: null, needsYou: flag('prospect_only'),
       note: 'Australian prospect asked about price or the guarantee. Prospect-only: no price, guarantee or sign-up here.' };
   }
