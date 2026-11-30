@@ -215,6 +215,8 @@ import { useAllLoggedContacts } from '@/hooks/useLastLoggedContacts';
 import { shownStatusMatches } from '@/lib/statusFilter';
 import { contactAgo, isStarred, salesStateOf, type SalesStateView } from '@/lib/leadState';
 import { SelectionModeBar } from './SelectionModeBar';
+import { runLimited } from '@/lib/runLimited';
+import { leadMatchesLocation } from '@/lib/locationFilter';
 
 /** What one group of a split batch reports back (handleQueueForWhatsApp / handleSalesQueue with inSplit). */
 interface SplitQueueResult { queued: number; skipped: QueueSkip[]; offerWarn: string }
@@ -1422,7 +1424,7 @@ export function OutreachTable({
     try {
       /* ⚠️ null, not the string "undecided" — clearing a decision must restore ABSENCE, the same
          rule as clearing amount_paid writing null rather than 0. */
-      const results = await Promise.allSettled(ids.map((id) => onUpdateLead(id, { product: value } as Partial<OutreachLead>)));
+      const results = await runLimited(ids.map((id) => () => onUpdateLead(id, { product: value } as Partial<OutreachLead>)));
       const okCount = results.filter((r, i) => bulkWriteLanded(r, isDemoLead(ids[i]))).length;
       const label = value ? (PRODUCT_OPTIONS.find((o) => o.value === value)?.label ?? value) : 'Undecided';
       toast({
@@ -1560,7 +1562,7 @@ export function OutreachTable({
        message history, never on status, so "2nd attempt" doesn't affect eligibility. It persists
        after the send (the lane never touches status), which is why it reads for sent as well as
        queued leads. */
-    const followupWrites = queueable.map((id) => {
+    const followupWrites = queueable.map((id) => () => {
       const l = leadOf(id);
       return Promise.resolve(onUpdateLead(id, {
         contact_followup_queued_at: now,
@@ -1569,7 +1571,7 @@ export function OutreachTable({
       }));
     });
     /* The one queue (both roles) re-reads once the writes have landed. */
-    void Promise.allSettled(followupWrites).then(() => announceQueueChanged());
+    void runLimited(followupWrites).then(() => announceQueueChanged());
     setSelectedIds(new Set());
     setQueueDialogOpen(false);
 
@@ -1763,7 +1765,9 @@ export function OutreachTable({
     // (status no_whatsapp_needs_sms - the existing marker, the status name is historical) unless it has already
     // moved past the start, so it does not stay "New" after the system has just learned it cannot be WhatsApped.
     const notReachable: Record<string, string[]> = {};
-    const writes: Promise<unknown>[] = [];
+    /* ⛔ 2026-11-30 (src/lib/runLimited.ts): the writes are collected and run a few at a time, never all at once. ~1,400 at once
+       (a big selection of UK landlines) failed in the browser as "Failed to fetch", one red toast each. */
+    const writeTasks: Array<() => Promise<unknown>> = [];
     let queuedCount = 0;
     queueable.forEach((id) => {
       const lead = leads.find((l) => l.id === id);
@@ -1784,11 +1788,14 @@ export function OutreachTable({
         (notReachable[reason] ??= []).push(lead ? nameOf(lead) : 'Unnamed lead');
         // A Malaysia / Singapore mobile while that country is switched off: skipped, never flagged No mobile.
         if (!marksNoMobile(reason)) return;
-        onUpdateLead(id, {
-          status: statusWhenWhatsAppUnavailable(lead?.status) as LeadStatus,
+        const markStatus = statusWhenWhatsAppUnavailable(lead?.status) as LeadStatus;
+        /* Already marked the same way (a second press on the same selection): nothing to write. */
+        if (lead && lead.status === markStatus && lead.line_type === lineType) return;
+        writeTasks.push(() => Promise.resolve(onUpdateLead(id, {
+          status: markStatus,
           line_type: lineType,
           line_type_checked_at: now,
-        });
+        })));
         return;
       }
       queuedCount++;
@@ -1805,7 +1812,7 @@ export function OutreachTable({
         line_type: lineType, // cache the offline result
         contact_method: 'whatsapp', // attribute to WhatsApp immediately (cleared on cancel / permanent fail)
       };
-      writes.push(Promise.resolve(onUpdateLead(id, patch)));
+      writeTasks.push(() => Promise.resolve(onUpdateLead(id, patch)));
     });
     const skipLine = (key: SkipKey, label: string) => ({ n: skipNames[key].length, label, names: skipNames[key] });
     const skippedLines = [
@@ -1820,13 +1827,13 @@ export function OutreachTable({
     ];
     if (opts.inSplit) {
       /* The split waits for this group's writes before it reports, so its one summary is true when it is shown. */
-      await Promise.allSettled(writes);
+      await runLimited(writeTasks);
       announceQueueChanged();
       return { queued: queuedCount, skipped: skippedLines, offerWarn };
     }
     recordQueueBatch(queuedCount, skippedLines);
     /* The one queue (both roles) re-reads once the writes have landed. */
-    void Promise.allSettled(writes).then(() => announceQueueChanged());
+    void runLimited(writeTasks).then(() => announceQueueChanged());
     setSelectedIds(new Set());
     setQueueDialogOpen(false);
     const tmplLabel = WHATSAPP_TEMPLATES.find((t) => t.value === template)?.label ?? template;
@@ -2118,12 +2125,9 @@ export function OutreachTable({
     }
 
     // Filter by location
+    /* 2026-11-30 (src/lib/locationFilter.ts): address, country, search, town; an Australian state or city matches Australian leads. */
     if (locationFilter.trim()) {
-      const tokens = locationFilter.trim().toLowerCase().replace(/\s+/g, ' ').split(' ');
-      result = result.filter((lead) => {
-        const haystack = `${lead.address || ''} ${lead.country || ''}`.toLowerCase();
-        return tokens.every(token => haystack.includes(token));
-      });
+      result = result.filter((lead) => leadMatchesLocation(lead as never, locationFilter));
     }
 
     // Filter by status

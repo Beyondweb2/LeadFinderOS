@@ -37,7 +37,7 @@ console.log('1. auto-send never answers a lead another person works');
 console.log('2. both callers read the owner and pass the send-as person');
 {
   const drafts = read('supabase/functions/ai-reply-drafts/index.ts');
-  ok(/select\(`\$\{RESEARCH_LEAD_COLUMNS\}, amount_paid, status, call_booked_at, ai_visible_at, assigned_to_user_id`\)/.test(drafts), 'ai-reply-drafts loadLead reads assigned_to_user_id');
+  ok(/select\(`\$\{RESEARCH_LEAD_COLUMNS\}, amount_paid, status, call_booked_at, ai_visible_at, assigned_to_user_id, campaign_id`\)/.test(drafts), 'ai-reply-drafts loadLead reads assigned_to_user_id');
   ok(drafts.includes('sendAsUserId: st.sendAs ?? null'), 'ai-reply-drafts passes the send-as person');
   const drain = read('supabase/functions/inbox-scheduled-send/index.ts');
   ok(drain.includes('select("amount_paid, status, is_archived, assigned_to_user_id")'), 'the drain re-reads the owner at send time');

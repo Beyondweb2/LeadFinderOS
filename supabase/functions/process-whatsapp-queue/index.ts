@@ -45,9 +45,8 @@ import { effectiveFirstReplyMode } from "../../../src/lib/firstReplyAutomation.t
 import { WAITING_PITCH_EXPIRED_REASON, WAITING_PITCH_STATUSES, isWaitingPitchExpired, waitingPitchCutoffIso } from "../../../src/lib/auditPitchRule.ts";
 import { SETTLED_TOWN_NOTES } from "../_shared/place-details.ts";
 import { createTemplateSnapshot } from "../../../src/lib/whatsappTemplateSnapshot.ts";
-import { checkPaceValue, effectivePace, strikeSinceAfterRuns, type EffectivePace } from "../../../src/lib/whatsappPace.ts";
+import { checkPaceValue, effectivePace, evenPaceGapMin, evenPaceTargetMin, pacingStampMs, sendsLeftToday, strikeSinceAfterRuns, type EffectivePace } from "../../../src/lib/whatsappPace.ts";
 import { PAUSE_LOOKBACK_HOURS, autoResumeAt, autoResumeVerdict, failureKind, pauseAlert, pauseNote, queuePauseVerdict, stuckBellKey, temporaryBackoffMinutes, temporaryInARow } from "../../../src/lib/queuePauseRules.ts";
-import { COLD_MIN_GAP_MIN } from "../../../src/lib/whatsappQualityCap.ts";
 import { healthVerdict, numberLimited, tierLimit, type StoredHealth } from "../../../src/lib/whatsappNumberHealth.ts";
 import { STRONG_STATUSES, postgrestList } from "../../../src/lib/strongStatuses.ts";
 import { qaSendVerdict } from "../../../src/lib/qaSafety.ts";
@@ -266,7 +265,12 @@ const HELD_PHONE_PREFIX: Record<Exclude<Market, "UK">, string> = { MY: "+60", SG
 /* ⛔ THE QUEUE SENDS TO UK MOBILES ONLY (2026-11-23, Paul; docs/whatsapp-fewer-failures.md). Malaysia, Singapore and Australia
    were 37–78% failures. Their switches still govern a PERSON's send; the drip never picks an abroad lead, whatever a switch
    says, and its pacing spreads the UK's allowance alone. A held abroad lead stays queued (nothing written). */
-const QUEUE_MARKETS: readonly Market[] = ["UK"];
+/* ⛔ 2026-11-30 (Paul: "the 48 AU web-dev mobiles must actually send"): Australia is back in the queue's markets, but ONLY while its
+   own WhatsApp switch is on (heldCountryOff / channelOn below). The switch is Paul's, on the WhatsApp queue panel; this code never
+   turns it on. Everything else for Australia is unchanged: each lead's own state zone (09:00–17:00 Mon–Fri their time, a lead
+   with no state is held), Australia's own daily cap, the first-sends probe and its 24-hour rest, the number's 200. Malaysia and
+   Singapore stay out. */
+const QUEUE_MARKETS: readonly Market[] = ["UK", "AU"];
 /** How far back each tick's one-strike pass looks (the one-off backfill looked at everything). */
 const ONE_STRIKE_LOOKBACK_MS = 3 * 24 * 3_600_000;
 
@@ -279,9 +283,8 @@ const ONE_STRIKE_LOOKBACK_MS = 3 * 24 * 3_600_000;
    minute, so there is no faster grid to sit under. If more throughput is ever wanted, this is not
    the lever — the WINDOW is (870 minutes today). */
 /* The floor is now pace.gapFloorMin (admin-set, default 1 — the value this constant held). */
-const SEND_GAP_CEILING_MIN = 180;
-const SEND_GAP_JITTER_LOW = 0.55;
-const SEND_GAP_JITTER_HIGH = 1.65;
+/* 2026-11-30: SEND_GAP_CEILING_MIN (180) and the 0.55–1.65 jitter moved into src/lib/whatsappPace.ts (PACE_MAX_GAP_MIN, PACE_JITTER):
+   the even pace is one pure rule the tests can run. */
 
 const WINDOW_START = 7;              // 07:00 Europe/London (inclusive)
 const WINDOW_END_MIN = 21 * 60 + 30; // 21:30 Europe/London (exclusive) — minutes-from-midnight so the :30 is honoured
@@ -517,11 +520,9 @@ async function queueSendsBySender(service: any, dayStartIso: string): Promise<{ 
 }
 
 /** About how long one paced send takes now: the floor, or what is left of the London window spread over what is left today. */
-function approxGapMin(coldLeft: number, gapFloorMin: number): number {
-  const n = londonNow();
-  const minutesLeft = Math.max(0, WINDOW_END_MIN - (n.hour * 60 + n.minute));
-  const spread = coldLeft > 0 && Number.isFinite(coldLeft) ? minutesLeft / coldLeft : 0;
-  return Math.max(Number(gapFloorMin) || 0, COLD_MIN_GAP_MIN, spread);
+function approxGapMin(toSend: number, gapFloorMin: number): number {
+  /* 2026-11-30: the even pace's target (src/lib/whatsappPace.ts evenPaceTargetMin), the same number nextPacingStamp aims at. */
+  return evenPaceTargetMin({ minutesLeftInWindow: minutesUntilWindowEnd(), minutesIntoWindow: minutesIntoWindow(), toSend, floorMin: gapFloorMin });
 }
 
 type SenderRow = SenderLead & { id: string; queued_at?: string | null };
@@ -620,6 +621,11 @@ function windowOpenedTodayIso(): string {
   const n = londonNow();
   return londonInstant(n.y, n.mo, n.da, WINDOW_START, 0).toISOString();
 }
+/** Minutes since the London window opened today (0 before it opens). */
+function minutesIntoWindow(): number {
+  const n = londonNow();
+  return Math.max(0, n.hour * 60 + n.minute - WINDOW_START * 60);
+}
 function minutesUntilWindowEnd(): number {
   const n = londonNow();
   return Math.max(0, WINDOW_END_MIN - (n.hour * 60 + n.minute));
@@ -629,14 +635,12 @@ function minutesUntilWindowEnd(): number {
  *  baseGap = time-left-in-window / remaining-cap, jittered, floored and ceilinged. Both the opener
  *  lane and the hook_followup lane write this, so the two share one pacing clock and one global rate
  *  (with one send per tick, they interleave at the cap — never a burst). */
-function nextPacingStamp(coldLeftNow: number, pace: EffectivePace): string {
-  const remaining = Math.max(1, coldLeftNow - 1);
-  const minsLeft = minutesUntilWindowEnd();
-  const baseGap = minsLeft / remaining;
-  const jitter = SEND_GAP_JITTER_LOW + Math.random() * (SEND_GAP_JITTER_HIGH - SEND_GAP_JITTER_LOW);
-  /* 2026-11-23 pm: never closer than COLD_MIN_GAP_MIN (3 = 60 / 20 an hour), so the end of the day can never burst. */
-  const gapMin = Math.min(SEND_GAP_CEILING_MIN, Math.max(pace.gapFloorMin, COLD_MIN_GAP_MIN, Math.round(baseGap * jitter)));
-  return new Date(Date.now() + gapMin * 60000).toISOString();
+function nextPacingStamp(toSendNow: number, pace: EffectivePace): string {
+  /* ⛔ 2026-11-30 (Paul: 200 in an 8-hour day, about one every 2–3 minutes, no bursts): THE EVEN PACE (src/lib/whatsappPace.ts).
+     What will really go today (queue depth, never above the allowance left), less the one just sent, spread over the next 8 hours
+     of the window; never under 2 minutes or the admin floor; a small random stretch and a random whole-minute rounding. */
+  const gapMin = evenPaceGapMin({ minutesLeftInWindow: minutesUntilWindowEnd(), minutesIntoWindow: minutesIntoWindow(), toSend: Math.max(1, toSendNow - 1), floorMin: pace.gapFloorMin });
+  return new Date(pacingStampMs(Date.now(), gapMin)).toISOString();
 }
 
 /** The REAL next eligible send time, as a UTC ISO instant — for DISPLAY ONLY.
@@ -907,6 +911,12 @@ Deno.serve(async (req) => {
     const coldLeft = Math.min(
       coldAllowanceLeft(QUEUE_MARKETS.filter((m) => channelOn(countrySettings, m, "whatsapp")).map((m) => coldNow[m])),
       numberCold ? numberCold.left : 0);
+    /* ⛔ 2026-11-30: WHAT WILL REALLY GO TODAY — the queue's depth (sendable-ish: queued, less the unverifiable towns, plus the two
+       follow-up lanes), never more than the allowance left. The pace spreads THIS, not the whole allowance, so 184 queued at 07:00
+       go about every 2.6 minutes instead of 200's share of 14.5 hours. Lite mode has no counts: the allowance alone (display only). */
+    const queueDepth = queuedCount == null ? null
+      : Math.max(0, (queuedCount ?? 0) - (unverifiedQueuedCount ?? 0)) + (hookQueuedCount ?? 0) + (contactQueuedCount ?? 0);
+    const toSendToday = sendsLeftToday(queueDepth, coldLeft);
     const numberGreen = coldFacts?.health === "green";
     const paused: boolean = stateRow?.paused === true;
     const uk = londonNow();
@@ -1044,7 +1054,7 @@ Deno.serve(async (req) => {
       const senderOrder: string[] = [];
       for (const l of order) { const k = senderKeyOf(l); if (!senderOrder.includes(k)) senderOrder.push(k); }
       const facts = senderFacts(all, sendableNow, new Set());
-      const gap = approxGapMin(coldLeft, pace.gapFloorMin);
+      const gap = approxGapMin(toSendToday, pace.gapFloorMin);
       const queueNext = nextEligibleSendAt(!allCapsUsed, nextSendAt);
       const coldStop = coldFacts?.stopReason ? "WhatsApp cold sending is stopped" : null;
       const active = [...facts.values()].filter((e) => e.sendable > 0).length;
@@ -1970,7 +1980,7 @@ Deno.serve(async (req) => {
     let resumedAtMs: number | null = null;
     if (!qaDrill && paused) try {
       const { data: rs, error: rsErr } = await service.from("whatsapp_outreach_state")
-        .select("paused, pause_changed_source, auto_pause_kind, auto_paused_at, auto_resume_at, meta_health_ok_at, meta_number_status, meta_can_send, cold_stop_at")
+        .select("paused, pause_changed_source, auto_pause_kind, auto_paused_at, auto_resume_at, meta_health_ok_at, meta_number_status, meta_can_send, cold_stop_at, meta_quality_rating")
         .eq("id", 1).maybeSingle();
       if (!rsErr && rs) {
         const rv = autoResumeVerdict({
@@ -1979,6 +1989,7 @@ Deno.serve(async (req) => {
           healthOkAt: (rs.meta_health_ok_at as string | null) ?? null,
           numberLimited: numberLimited(rs.meta_number_status as string | null, rs.meta_can_send as string | null),
           coldStopAt: (rs.cold_stop_at as string | null) ?? null,
+          rating: (rs.meta_quality_rating as string | null) ?? null,
         });
         if (rv.resume) {
           const nowIso = new Date().toISOString();
@@ -2222,7 +2233,7 @@ Deno.serve(async (req) => {
     /* The stuck alert: a due tick that passed every gate is the one moment "nothing explains it" is true. Never blocks the send. */
     if (mode === "tick" && !qaDrill && !force) {
       try {
-        await alertStuckSenders(service, { all: scannedAll, sendable: scanned, lastSent: lastQueueSendBySender, auditWaiting: auditWaitingIds, gapMin: approxGapMin(coldLeft, pace.gapFloorMin) });
+        await alertStuckSenders(service, { all: scannedAll, sendable: scanned, lastSent: lastQueueSendBySender, auditWaiting: auditWaitingIds, gapMin: approxGapMin(toSendToday, pace.gapFloorMin) });
       } catch (e) { console.error("[queue] stuck check failed (non-blocking):", e instanceof Error ? e.message : String(e)); }
     }
     if (qaDrill && (!lead || String(lead.id) !== qaDrillLeadId)) {
@@ -2340,7 +2351,7 @@ Deno.serve(async (req) => {
 
         // Share the pacing clock, exactly like the opener lane.
         await service.from("whatsapp_outreach_state")
-          .update({ next_send_at: nextPacingStamp(coldLeft, pace), updated_at: hNowIso }).eq("id", 1);
+          .update({ next_send_at: nextPacingStamp(toSendToday, pace), updated_at: hNowIso }).eq("id", 1);
 
         return json({
           ok: true, sent: hOutcome === "sent", simulated: !hLive, outcome: hOutcome, lane: "hook_followup",
@@ -2451,7 +2462,7 @@ Deno.serve(async (req) => {
 
         // Share the pacing clock, exactly like the opener and hook lanes.
         await service.from("whatsapp_outreach_state")
-          .update({ next_send_at: nextPacingStamp(coldLeft, pace), updated_at: cNowIso }).eq("id", 1);
+          .update({ next_send_at: nextPacingStamp(toSendToday, pace), updated_at: cNowIso }).eq("id", 1);
 
         return json({
           ok: true, sent: cOutcome === "sent", simulated: !cLive, outcome: cOutcome, lane: "contact_followup",
@@ -3275,7 +3286,7 @@ Deno.serve(async (req) => {
     // Pace the next send after ANY real/simulated attempt (spread quota + jitter — see nextPacingStamp).
     // A QA drill never moves the real queue's clock.
     if (!qaDrill) {
-      let nextAt = nextPacingStamp(coldLeft, pace);
+      let nextAt = nextPacingStamp(toSendToday, pace);
       /* ⛔ 2026-11-26: a temporary error (timeout, rate limit, Meta 5xx) waits longer each time in a row: 5, 10, 20, 40, then 60
          minutes (temporaryBackoffMinutes). It never pauses the queue. Never fatal: unreadable = the normal pacing. */
       if (sendKind === "temporary") try {

@@ -56,6 +56,7 @@ import { selectFindings } from "../../../src/lib/coldCallPlaybook.ts";
 import { plainIssueTitle, websiteCheckFor } from "../../../src/lib/websiteCheck.ts";
 import { pitchIssueLines } from "../../../src/lib/pitchIssueWords.ts";
 import { prospectOnlyLead, prospectOnlyNumber } from "../../../src/lib/prospectOnly.ts";
+import { prospectOnlyLiftedFor } from "../../../src/lib/prospectOnlyLift.ts";
 import { conversationEngine, draftNames } from "../../../src/lib/draftEvidence.ts";
 import { warmStage } from "../../../src/lib/warmStage.ts";
 import { serviceWindowState } from "../../../src/lib/serviceWindow.ts";
@@ -158,9 +159,18 @@ async function loadThread(service: Service, bookUserId: string, phone: string): 
 }
 
 async function loadLead(service: Service, leadId: string): Promise<LeadRow | null> {
-  const { data, error } = await service.from("outreach_leads").select(`${RESEARCH_LEAD_COLUMNS}, amount_paid, status, call_booked_at, ai_visible_at, assigned_to_user_id`).eq("id", leadId).maybeSingle();
+  const { data, error } = await service.from("outreach_leads").select(`${RESEARCH_LEAD_COLUMNS}, amount_paid, status, call_booked_at, ai_visible_at, assigned_to_user_id, campaign_id`).eq("id", leadId).maybeSingle();
   if (error) throw error;
   return data ?? null;
+}
+
+/** 2026-11-30 (src/lib/prospectOnlyLift.ts prospectOnlyLiftedFor): is the lead's campaign LeadFinderOS-style? Any failed read = no lift. */
+async function campaignLifted(service: Service, campaignId: unknown): Promise<boolean> {
+  if (typeof campaignId !== "string" || !campaignId) return false;
+  try {
+    const { data, error } = await service.from("campaigns").select("report_style").eq("id", campaignId).maybeSingle();
+    return !error && prospectOnlyLiftedFor(data as { report_style?: string | null } | null);
+  } catch { return false; }
 }
 
 /** AI drafts sent since the last WIN (a voice note we sent, a booked call, or a sent draft that agreed a call time — the
@@ -254,6 +264,8 @@ async function buildContext(service: Service, lead: LeadRow, thread: MsgRow[], i
     websiteUrl: lead.website ?? null,
     /* ⛔ Australia is prospect-only (prospectOnly.ts): a price / guarantee answer is Needs you, never a draft. */
     prospectOnly: prospectOnlyLead({ country: lead.country }) || prospectOnlyNumber(lead.phone),
+    /* 2026-11-30: the Web devs / agencies campaign may say "sign up" and give the leadfinderos.com link; never a price. */
+    prospectOnlyLifted: await campaignLifted(service, (lead as { campaign_id?: unknown }).campaign_id),
     /* The bot answer follows the AI auto-reply switch; an unreadable switch reads as ON (never claim a person sent it). */
     aiAutoReplies: await aiSwitchOn(service),
   };
@@ -727,12 +739,13 @@ async function newerInboundSince(service: Service, phone: string, sinceIso: stri
 const NO_WHATSAPP_LEAD_STATUSES = ["no_whatsapp", "no_whatsapp_needs_sms", "whatsapp_failed"];
 /** The lead as Send drafts needs it: marked not on WhatsApp (status or delivery), and prospect-only (Australia). A failed
  *  read counts as marked (fail closed). */
-async function bulkLeadFacts(service: Service, leadId: string): Promise<{ noWhatsApp: boolean; prospectOnly: boolean }> {
-  const { data, error } = await service.from("outreach_leads").select("status, whatsapp_delivery_status, country, address").eq("id", leadId).maybeSingle();
-  if (error || !data) return { noWhatsApp: true, prospectOnly: true };
+async function bulkLeadFacts(service: Service, leadId: string): Promise<{ noWhatsApp: boolean; prospectOnly: boolean; prospectOnlyLifted: boolean }> {
+  const { data, error } = await service.from("outreach_leads").select("status, whatsapp_delivery_status, country, address, campaign_id").eq("id", leadId).maybeSingle();
+  if (error || !data) return { noWhatsApp: true, prospectOnly: true, prospectOnlyLifted: false };
   return {
     noWhatsApp: NO_WHATSAPP_LEAD_STATUSES.includes(data.status ?? "") || data.whatsapp_delivery_status === "no_whatsapp",
     prospectOnly: prospectOnlyLead({ country: data.country, address: data.address }),
+    prospectOnlyLifted: await campaignLifted(service, data.campaign_id),
   };
 }
 
@@ -765,7 +778,7 @@ async function handleClaim(service: Service, actor: Actor, body: Record<string, 
     if (inbErr || !inb) return json({ ok: false, error: "inbound_unreadable", detail: "Their message could not be read, so nothing was sent. Open the thread." });
     const refusal = bulkDraftRefusal({
       kind: d.kind, draft_text: str(body.final_text), why: d.why ?? null, inboundText: inb.body ?? "", inboundType: inb.message_type ?? null,
-      prospectOnly: lf.prospectOnly || prospectOnlyNumber(d.phone),
+      prospectOnly: lf.prospectOnly || prospectOnlyNumber(d.phone), prospectOnlyLifted: lf.prospectOnlyLifted,
     });
     if (refusal) return json({ ok: false, error: "bulk_skip", detail: refusal.charAt(0).toUpperCase() + refusal.slice(1) + "." });
   }

@@ -74,11 +74,12 @@ console.log('4. it starts again by itself only where the cause clears');
   ok(!autoResumeVerdict({ ...base, resumeAt: null }, NOW).resume, 'no resume time → stays paused');
 }
 
-console.log('5. a quality FLIP is not a drop');
+console.log('5. every quality drop to YELLOW or RED pauses (2026-11-30, Paul)');
 {
-  ok(!qualityDropPause('GREEN', 'RED', ago(60), NOW).pause, 'GREEN for an hour then RED (the 18–26 Nov flips) → no pause');
-  ok(qualityDropPause('GREEN', 'RED', ago(25 * 60), NOW).pause, 'GREEN for over a day then RED → pause');
-  ok(qualityDropPause('YELLOW', 'RED', null, NOW).kind === 'quality', 'no earlier change on record → it had held → pause');
+  ok(qualityDropPause('GREEN', 'RED', ago(60), NOW).pause, 'GREEN for an hour then RED → pause');
+  ok(qualityDropPause('GREEN', 'YELLOW', ago(25 * 60), NOW).pause, 'GREEN then YELLOW → pause');
+  ok(qualityDropPause('YELLOW', 'RED', null, NOW).kind === 'quality', 'YELLOW then RED, no earlier change on record → pause');
+  ok(/about 1 hour/.test(qualityDropPause('GREEN', 'RED', ago(60), NOW).reason ?? ''), 'the reason says how long the higher rating held');
   ok(!qualityDropPause('RED', 'GREEN', null, NOW).pause && !qualityDropPause(null, 'RED', null, NOW).pause && !qualityDropPause('UNKNOWN', 'RED', null, NOW).pause, 'going up, or from an unknown reading, never pauses');
 }
 
@@ -116,7 +117,7 @@ console.log('7. wiring');
   const mig = read('supabase/migrations/20261230090000_queue_auto_pause_kind.sql');
   ok(/add column if not exists auto_pause_kind text/.test(mig) && /add column if not exists auto_resume_at timestamptz/.test(mig) && !/drop |update |delete /i.test(mig), 'the migration only adds two columns');
   const lim = read('src/lib/whatsappQualityCap.ts');
-  ok(/NUMBER_DAILY_COLD_CAP = 200/.test(lim) && /COLD_HOURLY_MAX = 20/.test(lim), '200 a day and 20 an hour are unchanged');
+  ok(/NUMBER_DAILY_COLD_CAP = 200/.test(lim) && /COLD_HOURLY_MAX = 30/.test(lim), '200 a day and 30 an hour (2026-11-30)');
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1); }

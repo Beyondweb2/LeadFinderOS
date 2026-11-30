@@ -100,7 +100,7 @@ ok(/if \(qaDrill && qaVerdict\.kind !== "simulate"\) return/.test(q), "a drill r
 /* 2026-11-26: pausedNow = paused, cleared only by the auto-resume, which a drill never runs (if (!qaDrill && paused)). */
 ok(/let pausedNow = paused;/.test(q) && /if \(!qaDrill && paused\) try \{/.test(q) && /if \(pausedNow\) return json\(\{ ok: true, skipped: "paused"/.test(q) && !/paused[^\n]*!qaDrill/.test(q), "a drill still respects pause");
 ok(/cap_reached/.test(q) && !/DAILY_CAP\)[^\n]*qaDrill/.test(q), "a drill still respects the daily cap");
-ok(/if \(!qaDrill\) \{\s*let nextAt = nextPacingStamp\(coldLeft, pace\);[\s\S]{0,1400}?await service\.from\("whatsapp_outreach_state"\)\s*\.update\(\{ next_send_at: nextAt/.test(q), "a drill never moves the real queue's pacing clock");
+ok(/if \(!qaDrill\) \{\s*let nextAt = nextPacingStamp\(toSendToday, pace\);[\s\S]{0,1400}?await service\.from\("whatsapp_outreach_state"\)\s*\.update\(\{ next_send_at: nextAt/.test(q), "a drill never moves the real queue's pacing clock");
 const webhook = readFileSync(path.join(FN, "stripe-webhook/index.ts"), "utf8");
 ok(/if \(qaHeader\) \{[\s\S]{0,400}sameSecret\(qaHeader, cronSecret\)/.test(webhook), "the payment simulation requires the CRON_SECRET header first");
 ok(/qaPaymentEventShapeRefusal\(parsed\)[\s\S]{0,1200}qaPaymentFactsRefusal\(/.test(webhook), "and checks shape then facts before running the branch");

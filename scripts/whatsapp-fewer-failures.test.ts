@@ -49,17 +49,17 @@ console.log('the number cap: 200 a day, 60 under the safety net (2026-11-23 pm)'
   ok(s.used === 11 && s.left === 189, 'the number cap counts every country’s cold sends (one number)');
 }
 
-console.log('20 an hour, at least 3 minutes apart');
+console.log('30 an hour, at least 2 minutes apart (2026-11-30: 200 in an 8-hour day)');
 {
-  ok(COLD_HOURLY_MAX === 20 && COLD_MIN_GAP_MIN === 3 && 60 / COLD_MIN_GAP_MIN === COLD_HOURLY_MAX, 'the hour cap is 20 and the queue gap floor is 3 minutes (60 / 20)');
-  const in19 = Array.from({ length: 19 }, (_, i) => row(2 + i * 3));
-  ok(coldVerdict('UK', facts(in19, 'green'), NOW).go, '19 in the last hour: the next may go');
-  const in20 = Array.from({ length: 20 }, (_, i) => row(1 + i * 2.9));
-  const v = coldVerdict('UK', facts(in20, 'green'), NOW);
-  ok(!v.go && v.code === 'hour_cap', '20 in the last hour: held');
-  ok(!v.go && v.retryAt?.getTime() === Date.parse(ago(1 + 19 * 2.9)) + 3_600_000, '…until the oldest of them is an hour old');
+  ok(COLD_HOURLY_MAX === 30 && COLD_MIN_GAP_MIN === 2 && 60 / COLD_MIN_GAP_MIN === COLD_HOURLY_MAX, 'the hour cap is 30 and the queue gap floor is 2 minutes (60 / 30)');
+  const in29 = Array.from({ length: 29 }, (_, i) => row(1 + i * 2));
+  ok(coldVerdict('UK', facts(in29, 'green'), NOW).go, '29 in the last hour: the next may go');
+  const in30 = Array.from({ length: 30 }, (_, i) => row(1 + i * 1.9));
+  const v = coldVerdict('UK', facts(in30, 'green'), NOW);
+  ok(!v.go && v.code === 'hour_cap', '30 in the last hour: held');
+  ok(!v.go && v.retryAt?.getTime() === Date.parse(ago(1 + 29 * 1.9)) + 3_600_000, '…until the oldest of them is an hour old');
   ok(hourCapRetryAt([], NOW) === null, 'nothing sent: no hold');
-  ok(coldVerdict('UK', facts(Array.from({ length: 20 }, (_, i) => row(61 + i)), 'green'), NOW).go, 'sends older than an hour do not count');
+  ok(coldVerdict('UK', facts(Array.from({ length: 30 }, (_, i) => row(61 + i)), 'green'), NOW).go, 'sends older than an hour do not count');
 }
 
 console.log('the failure-run breaker (23 Nov: 19 of 19 failed and the auto-pause never tripped)');
@@ -147,10 +147,10 @@ console.log('wiring');
   const q = read('supabase/functions/process-whatsapp-queue/index.ts');
   const g = read('supabase/functions/_shared/cold-whatsapp-gate.ts');
   const sw = read('supabase/functions/send-whatsapp-message/index.ts');
-  ok(/const QUEUE_MARKETS: readonly Market\[\] = \["UK"\];/.test(q), 'the queue is UK only');
+  ok(/const QUEUE_MARKETS: readonly Market\[\] = \["UK", "AU"\];/.test(q), 'the queue is the UK, plus Australia while its own switch is on (2026-11-30)');
   ok(/if \(!QUEUE_MARKETS\.includes\(rowMarket\(r\) as Market\)\) return false;/.test(q), '…an abroad lead is never picked');
   ok(/numberCold \? numberCold\.left : 0\)/.test(q), 'the pacing spreads no more than the number has left (200 over the day)');
-  ok(/Math\.max\(pace\.gapFloorMin, COLD_MIN_GAP_MIN, Math\.round\(baseGap \* jitter\)\)/.test(q), 'the pacing gap is never under 3 minutes');
+  ok(/evenPaceGapMin\(\{ minutesLeftInWindow: minutesUntilWindowEnd\(\), minutesIntoWindow: minutesIntoWindow\(\), toSend: Math\.max\(1, toSendNow - 1\), floorMin: pace\.gapFloorMin \}\)/.test(q), 'the pacing gap is the even pace (never under 2 minutes, whatsappPace.ts)');
   ok(/const v = queuePauseVerdict\(/.test(q) && /Math\.max\(lookback, resumedAt\)/.test(q), 'the breaker is wired into the auto-pause and starts fresh after a Resume');
   ok(/strikeSinceAfterRuns\(/.test(q) && /_since: strikeSince\.toISOString\(\)/.test(q), 'the one-strike pass skips failures inside a run');
   ok(/const a = pauseAlert\(/.test(q) && /raiseOperatorAlert\(service, "team_update", \{ \.\.\.a,/.test(q), 'Paul is emailed when the queue pauses itself (once per problem per day)');

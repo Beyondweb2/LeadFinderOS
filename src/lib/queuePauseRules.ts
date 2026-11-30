@@ -17,8 +17,12 @@
       • unexplained — a delivery failure with no code (the held whatsapp-status webhook v129 saves none). One is the lead's
                      problem (one strike). Only a long RUN of them with nothing delivered between pauses: that is WhatsApp
                      refusing the number (23 Nov, unpaid account: 20 of 20 failed).
-   ⛔ A quality DROP pauses only when the higher rating had held for a full day first. Meta's reading flips GREEN↔RED several
-      times a week (log 18–26 Nov); a flip is not a drop.
+   ⛔ A quality DROP to YELLOW or RED pauses (2026-11-30, Paul: "auto-pause and tell me if the quality rating drops to yellow or
+      red"; until then only a drop after a full day at the higher rating did). It starts again by itself only once Meta reads the
+      number GREEN again, at least AUTO_RESUME_AFTER_MIN.quality after the pause. Meta's reading flips GREEN↔RED often (log 18–26
+      Nov), so this can pause more often; the email is still one per problem per London day.
+   ⛔ A FAILURE SPIKE pauses (2026-11-30): SPIKE_FAILS of the last SPIKE_WINDOW settled queue sends failed with no code, even with
+      deliveries between (the 8-in-a-row run alone missed a spike with the odd delivery in it).
    ⛔ AUTO-RESUME only where the cause provably clears: login (Meta answers the health check again), a refusal run, a spam limit,
       a quality drop (after a rest, with a clean health reading taken after the pause). Billing and restrictions wait for a person.
       At most one auto-resume a London day: a second pause the same day waits for a person.
@@ -69,6 +73,20 @@ export function failureKind(r: Pick<SendRow, 'delivery_status' | 'error_code'>):
 /** Unexplained failures in a row (nothing delivered between) that pause the queue. Normal is ~15–20% failed, so 8 in a row by
  *  chance is about 1 in 400,000; 23 Nov had 20. (The one-strike pass's own protection stays at whatsappPace FAILURE_RUN_PAUSE.) */
 export const REFUSAL_RUN_PAUSE = 8;
+/** A failure spike: at least SPIKE_FAILS unexplained failures among the last SPIKE_WINDOW settled queue sends (delivered or
+ *  unexplained; lead / message / temporary failures and sends still waiting are left out). Normal is ~15–20% failed: 12 of 20 by
+ *  chance is about 1 in 10,000 at 20%. */
+export const SPIKE_WINDOW = 20;
+export const SPIKE_FAILS = 12;
+
+/** Unexplained failures among the newest SPIKE_WINDOW settled sends, and how many settled sends there were. */
+export function failureSpike(rows: readonly SendRow[]): { failed: number; settled: number } {
+  const s = [...rows].filter((r) => Number.isFinite(Date.parse(r.created_at))).sort(byTime)
+    .filter((r) => OK_STATES.has(String(r.delivery_status ?? '')) || failureKind(r) === 'unexplained');
+  const last = s.slice(-SPIKE_WINDOW);
+  return { failed: last.filter((r) => failureKind(r) === 'unexplained').length, settled: last.length };
+}
+
 /** How far back the queue looks for a reason to pause (never before the last pause / resume). */
 export const PAUSE_LOOKBACK_HOURS = 6;
 
@@ -104,6 +122,11 @@ export function queuePauseVerdict(rows: readonly SendRow[], meaning: (code: numb
     return { pause: true, kind: 'refused', code: null,
       reason: `The last ${run} queue messages all failed with nothing delivered in between, so WhatsApp is refusing the number's cold messages.` };
   }
+  const spike = failureSpike(rows);
+  if (spike.failed >= SPIKE_FAILS) {
+    return { pause: true, kind: 'refused', code: null,
+      reason: `${spike.failed} of the last ${spike.settled} queue messages failed, far more than normal (about 1 in 6), so WhatsApp may be refusing the number's cold messages.` };
+  }
   return NO_PAUSE;
 }
 
@@ -121,12 +144,12 @@ export const PAUSE_TODO: Readonly<Record<PauseKind, string>> = {
   blocked: "Open WhatsApp Manager, read Meta's notice and do what it asks, then press Resume on the WhatsApp queue.",
   spam_limit: 'Nothing right now. If it pauses again, check WhatsApp Manager for which messages are being blocked or reported.',
   refused: 'Check WhatsApp Manager for a payment problem or a notice on the number.',
-  quality: 'Nothing right now. If it keeps happening, check WhatsApp Manager for which messages are being blocked or reported.',
+  quality: 'Check WhatsApp Manager for which messages are being blocked or reported. It starts again by itself once Meta rates the number GREEN again.',
 };
 
 /** How long after the pause it may start again by itself; null = a person resumes it. */
 export const AUTO_RESUME_AFTER_MIN: Readonly<Record<PauseKind, number | null>> = {
-  auth: 15, billing: null, blocked: null, spam_limit: 24 * 60, refused: 120, quality: 24 * 60,
+  auth: 15, billing: null, blocked: null, spam_limit: 24 * 60, refused: 120, quality: 60,
 };
 
 const londonDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -150,6 +173,8 @@ export interface ResumeFacts {
   healthOkAt: string | null;
   numberLimited: boolean;
   coldStopAt: string | null;
+  /** Meta's latest quality rating (GREEN / YELLOW / RED). A quality pause resumes only on GREEN. */
+  rating?: string | null;
 }
 
 /** Start again by itself now? Only an auto-pause with a resume time that has passed, and only with a clean health reading taken
@@ -164,21 +189,21 @@ export function autoResumeVerdict(f: ResumeFacts, now: Date = new Date()): { res
   if (!Number.isFinite(at) || !Number.isFinite(pausedAt) || now.getTime() < at) return no;
   if (!Number.isFinite(okAt) || okAt <= pausedAt) return no;
   if (f.numberLimited || f.coldStopAt) return no;
+  if (f.kind === 'quality' && String(f.rating ?? '').toUpperCase() !== 'GREEN') return no;
   return { resume: true, why: `The cause has cleared (${f.kind}): Meta's reading of the number is clean again.` };
 }
 
-/** A quality drop that is real: the rating went DOWN (GREEN→YELLOW/RED, YELLOW→RED) and the higher rating had held for at least
- *  QUALITY_STABLE_HOURS before it. `prevChangeAt` = when the rating last changed before this drop (null = longer than we know). */
-export const QUALITY_STABLE_HOURS = 24;
+/** A quality drop: the rating went DOWN (GREEN→YELLOW/RED, YELLOW→RED). 2026-11-30 (Paul): every drop pauses, however long the
+ *  higher rating had held. `prevChangeAt` is kept for the caller and the words only. */
 const RATING_RANK: Readonly<Record<string, number>> = { GREEN: 3, YELLOW: 2, RED: 1 };
 export function qualityDropPause(from: string | null, to: string | null, prevChangeAt: string | null, now: Date = new Date()): PauseVerdict {
   const a = RATING_RANK[String(from ?? '').toUpperCase()];
   const b = RATING_RANK[String(to ?? '').toUpperCase()];
   if (!a || !b || b >= a) return NO_PAUSE;
   const since = prevChangeAt ? Date.parse(prevChangeAt) : NaN;
-  if (Number.isFinite(since) && now.getTime() - since < QUALITY_STABLE_HOURS * 3_600_000) return NO_PAUSE;
+  const held = Number.isFinite(since) ? Math.max(0, Math.round((now.getTime() - since) / 3_600_000)) : null;
   return { pause: true, kind: 'quality', code: null,
-    reason: `Meta lowered the number's quality rating from ${String(from).toUpperCase()} to ${String(to).toUpperCase()} (it had been ${String(from).toUpperCase()} for over a day).` };
+    reason: `Meta lowered the number's quality rating from ${String(from).toUpperCase()} to ${String(to).toUpperCase()}${held != null ? ` (it had been ${String(from).toUpperCase()} for about ${held} ${held === 1 ? 'hour' : 'hours'})` : ''}.` };
 }
 
 /** The bell + email for a pause: plain English, why + the one thing to do + whether it starts again by itself. One per problem

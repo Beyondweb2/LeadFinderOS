@@ -164,3 +164,73 @@ export function failureRunWindows(rows: readonly RunSendRow[]): Array<[number, n
 export function insideFailureRun(atMs: number, windows: ReadonlyArray<[number, number]>): boolean {
   return windows.some(([a, b]) => atMs >= a && atMs <= b);
 }
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════════
+   THE EVEN PACE — ABOUT ONE EVERY 2–3 MINUTES (2026-11-30, Paul: "clear 200 queued messages within an 8-hour UK sending day";
+   docs/whatsapp-queue-pacing-200-a-day.md). Before this the queue spread the number's whole ALLOWANCE (200) over the whole London
+   window (14.5 h), jittered 0.55–1.65×, so gaps ran 3–7 minutes and 200 took the full day.
+   Now:
+     · WHAT it spreads: what will really go today — the queue's depth, never more than the allowance left (number cap, Meta tier).
+     · OVER WHAT: until SEND_DAY_SPREAD_MIN (8 hours) after the window opened (07:00 → 15:00), a FIXED end so the day finishes (a
+       rolling "next 8 hours" slows down as it goes and never finishes). Past that, or if the window ends first, what is left of
+       the window. The window itself is unchanged.
+     · HOW FAST: never closer than PACE_MIN_GAP_MIN (2), whatever the admin floor says if it is higher. A small random stretch
+       (±PACE_JITTER) then a random whole-minute rounding whose average is the target, so gaps are a mix of 2s and 3s, never a burst.
+   ⛔ The cron ticks once a minute and sends at most one lead per tick, so a gap is whole minutes: pacingStampMs takes TICK_SLACK_MS
+     off the stamp so the tick that should send is never missed by the seconds the send itself took (that slip is why a 3-minute
+     floor paced ~4 and the 4.4-minute target paced ~7).
+   ════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/** The hours the queue aims to finish its day's sends in (Paul: an 8-hour sending day). */
+export const SEND_DAY_SPREAD_MIN = 8 * 60;
+/** The shortest gap between two queue sends. */
+export const PACE_MIN_GAP_MIN = 2;
+/** The longest gap the pacing ever sets (a tiny queue early in the day still sends before lunch). */
+export const PACE_MAX_GAP_MIN = 180;
+/** The random stretch on the target gap, each way. Small: the rounding to whole minutes already varies the gaps. */
+export const PACE_JITTER = 0.15;
+/** Taken off the stamp so the next due tick is never missed by the seconds the send took. Under a minute, so never early. */
+export const TICK_SLACK_MS = 40_000;
+
+export interface PaceInput { minutesLeftInWindow: number; minutesIntoWindow?: number | null; toSend: number; floorMin?: number | null }
+
+/** The minutes the day's sends are spread over: to 8 hours after the window opened, or the rest of the window once past that. */
+export function spreadMinutes(a: Pick<PaceInput, 'minutesLeftInWindow' | 'minutesIntoWindow'>): number {
+  const left = Math.max(0, Number(a.minutesLeftInWindow) || 0);
+  const into = Math.max(0, Number(a.minutesIntoWindow) || 0);
+  const toTarget = SEND_DAY_SPREAD_MIN - into;
+  return toTarget > 0 ? Math.min(left, toTarget) : left;
+}
+
+/** The target gap in minutes (before the random part): what goes today spread to 8 hours after the window opened. */
+export function evenPaceTargetMin(a: PaceInput): number {
+  const floor = Math.max(PACE_MIN_GAP_MIN, Number(a.floorMin) || 0);
+  const mins = spreadMinutes(a);
+  const n = Math.floor(Number(a.toSend) || 0);
+  if (n <= 0 || mins <= 0) return floor;
+  return Math.min(PACE_MAX_GAP_MIN, Math.max(floor, mins / n));
+}
+
+/** The gap for the next send, in WHOLE minutes: the target stretched by up to ±PACE_JITTER, then rounded up or down at random so
+ *  the average is the target (2.6 → a 3 six times in ten, a 2 four times). Never under the floor, never over PACE_MAX_GAP_MIN. */
+export function evenPaceGapMin(a: PaceInput, rand: () => number = Math.random): number {
+  const floor = Math.max(PACE_MIN_GAP_MIN, Math.ceil(Number(a.floorMin) || 0));
+  const target = evenPaceTargetMin(a);
+  const stretched = Math.max(floor, target * (1 - PACE_JITTER + rand() * 2 * PACE_JITTER));
+  const whole = Math.floor(stretched);
+  const gap = rand() < stretched - whole ? whole + 1 : whole;
+  return Math.min(PACE_MAX_GAP_MIN, Math.max(floor, gap));
+}
+
+/** The stored next-send stamp for a gap: now + the gap, less the tick slack. */
+export function pacingStampMs(nowMs: number, gapMin: number): number {
+  return nowMs + gapMin * 60_000 - TICK_SLACK_MS;
+}
+
+/** How many messages the queue will really try to send today: its depth, never more than the allowance left. */
+export function sendsLeftToday(queueDepth: number | null | undefined, allowanceLeft: number): number {
+  const left = Math.max(0, Math.floor(Number(allowanceLeft) || 0));
+  if (queueDepth == null) return left;
+  const d = Number(queueDepth);
+  return Number.isFinite(d) && d >= 0 ? Math.min(left, Math.floor(d)) : left;
+}

@@ -178,7 +178,7 @@ console.log('4. source: the normal paths only, nothing bypassed');
   ok(/error: "newer_inbound"/.test(claim) && /error: "no_whatsapp"/.test(claim) && /d\.kind !== "draft"/.test(claim), 'bulk claim refuses: they replied again, no WhatsApp, a Needs-you draft');
   ok(/bulkDraftRefusal\(/.test(claim) && /error: "bulk_skip"/.test(claim), 'bulk claim runs the never-sent-unread rule on the stored row');
   ok(/if \(inbErr \|\| !inb\) return json\(\{ ok: false/.test(claim), 'their message unreadable → refused (fail closed)');
-  ok(/if \(error \|\| !data\) return \{ noWhatsApp: true, prospectOnly: true \}/.test(FN), 'a failed lead read refuses (fail closed)');
+  ok(/if \(error \|\| !data\) return \{ noWhatsApp: true, prospectOnly: true, prospectOnlyLifted: false \}/.test(FN), 'a failed lead read refuses (fail closed)');
   ok(!/bulkDraftRule|bulk/.test(read('src/lib/aiAutoSend.ts')), 'Level 2 (aiAutoSend.ts) is untouched by Send drafts');
 }
 
