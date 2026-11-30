@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-11-30-au-leads-shown', date: '2026-11-30', title: 'Australian leads now show in Outreach and Find leads', audience: 'all',
+    body: 'Leads with an Australian mobile or landline (+61) were hidden behind "N we can’t call hidden" because browser calling does not cover Australia. They now show in their campaign as normal. They are never offered by "Open next ready" (that is for calls), and 1300 / 1800 numbers stay hidden.',
+    report: {
+      added: [],
+      changed: ['Australian +61 mobiles and landlines are listed in Outreach and Find leads instead of hidden as "can’t call".'],
+      removed: [],
+      effect: 'About 120 Australian web-dev leads appear under "Web devs/agencies". Texting Australia is still switched off; WhatsApp follows the Australia setting as before. UK leads are unchanged.',
+    } },
   { id: '2026-11-29-inbox-paste-image', date: '2026-11-29', title: 'Inbox: paste an image straight into a reply', audience: 'all',
     body: 'In an Inbox WhatsApp reply, press Ctrl+V (Cmd+V on a Mac) with an image copied, for example a screenshot. It is attached exactly as if you had used the paperclip: you see the preview, can add a caption, and nothing goes until you press Send. Pasting text works as before.',
     report: {

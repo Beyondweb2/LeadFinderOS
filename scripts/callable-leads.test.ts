@@ -6,7 +6,7 @@
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { callableVerdict, pickCallNumber, sortByCallable, CANNOT_CALL_REASONS } from "../src/lib/callRules.ts";
+import { callableVerdict, pickCallNumber, sortByCallable, CANNOT_CALL_REASONS, AU_MESSAGE_ONLY_REASONS, auNumberKind, inCallQueue } from "../src/lib/callRules.ts";
 import { DEFAULT_COUNTRY_SETTINGS, countrySettingsFrom } from "../src/lib/outreachMarkets.ts";
 
 let f = 0;
@@ -38,6 +38,21 @@ ok(pickCallNumber("+60 12-345 6789 / 0113 234 5678", "UK").digits === "601234567
 console.log("\n── sorted: callable, freephone, no number, can't call ──");
 const xs = ["0909 123 4567", "0800 123 4567", "", "07700 900123", "0113 234 5678"];
 ok(sortByCallable(xs, (p) => callableVerdict(p, "UK", OFF)).join("|") === "07700 900123|0113 234 5678|0800 123 4567||0909 123 4567", "stable partition");
+
+console.log("\n── Australia: shown as message-only, never in the call queue (2026-11-30, fix/au-leads-in-outreach) ──");
+// The real stored shapes from Paul's AU web-dev leads (digits changed).
+const auMob = callableVerdict("+61 412 345 678", "Australia", OFF), auLand = callableVerdict("+61 8 9965 1234", "Australia", OFF);
+ok(auMob.status === "message_only" && auMob.reason === AU_MESSAGE_ONLY_REASONS.mobile, "AU mobile +61 4… → message_only (shown), reason says mobile");
+ok(auLand.status === "message_only" && auLand.reason === AU_MESSAGE_ONLY_REASONS.landline, "AU landline +61 8… → message_only, still called a landline");
+ok(callableVerdict("0412 345 678", "Australia", OFF).status === "message_only", "national 04… on an Australia lead → message_only");
+ok(callableVerdict("+61 412 345 678", "UK", OFF).status === "message_only", "+61 mobile on a UK-labelled lead → message_only (read by its code)");
+ok(callableVerdict("+61 2 9999 1234 / +61 412 345 678", "Australia", OFF).reason === AU_MESSAGE_ONLY_REASONS.mobile, "landline + mobile → the mobile wins");
+ok(callableVerdict("+61 1300 123 456", "Australia", OFF).status === "cannot" && callableVerdict("+61 1800 123 456", "Australia", OFF).status === "cannot", "1300 / 1800 stay can't call (hidden)");
+ok(callableVerdict("0412 345 678", "UK", OFF).status === "cannot", "04… on a UK lead stays can't call (never guessed as Australian)");
+ok(auNumberKind("07700 900123", "UK") === null && auNumberKind("0113 234 5678", "UK") === null, "UK numbers are never Australian");
+ok(!inCallQueue(auMob) && !inCallQueue(auLand) && !inCallQueue(callableVerdict("0909 123 4567", "UK", OFF)), "Open next ready offers neither message-only nor can't-call");
+ok(inCallQueue(callableVerdict("07700 900123", "UK", OFF)) && inCallQueue(callableVerdict("0800 123 4567", "UK", OFF)) && inCallQueue(callableVerdict("", "UK", OFF)), "…and still offers UK callable / freephone / no-phone leads");
+ok(sortByCallable(["0909 123 4567", "+61 412 345 678", "", "07700 900123"], (p) => callableVerdict(p, "UK", OFF)).join("|") === "07700 900123||+61 412 345 678|0909 123 4567", "sorted after no phone, before can't call");
 
 console.log("\n── one rule, three places ──");
 const rules = read("src/lib/callRules.ts");

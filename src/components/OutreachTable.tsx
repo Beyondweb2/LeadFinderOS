@@ -104,7 +104,7 @@ import { toWhatsAppDigits } from '@/lib/waNumber';
 import { phoneLabelOf } from '@/lib/findLeadsBulkAdd';
 import { coldWhatsAppVerdict, statusWhenWhatsAppUnavailable, COLD_NOT_ELIGIBLE_LABEL, marksNoMobile, type ColdNotEligibleReason } from '@/lib/coldWhatsAppEligibility';
 import { useCountrySettings } from '@/hooks/useCountrySettings';
-import { callableVerdict, sortByCallable, type CallableVerdict } from '@/lib/callRules';
+import { callableVerdict, inCallQueue, sortByCallable, type CallableVerdict } from '@/lib/callRules';
 import { CantCallLine } from '@/components/CantCallLine';
 import { marketsOn } from '@/lib/outreachMarkets';
 import { useOutreachAttempt } from '@/hooks/useOutreachAttempt';
@@ -2393,7 +2393,7 @@ export function OutreachTable({
   };
   /* "Open next ready" walks the list AS SHOWN — owner scope, filters and sort already applied. */
   /* …and never offers a lead we can't call, even while "Show N we can't call" is on. */
-  const callQueueLeads = useMemo(() => filteredAndSortedLeads.filter((l) => callOfLead(l).status !== 'cannot'), [filteredAndSortedLeads, callOfLead]);
+  const callQueueLeads = useMemo(() => filteredAndSortedLeads.filter((l) => inCallQueue(callOfLead(l))), [filteredAndSortedLeads, callOfLead]);
   const nextReady = nextReadyLead<OutreachLead>(callQueueLeads, rowCheck, nextOpened);
   const readyLeft = readyCount<OutreachLead>(callQueueLeads, rowCheck, nextOpened);
   const openNextReady = () => {
