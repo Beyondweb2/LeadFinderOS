@@ -125,3 +125,15 @@ only. For a follow-up the drip instead checks "in a conversation" and "this temp
 `pickCallNumber(raw, country, settings)` now skips numbers in switched-off countries. A lead with a Malaysian mobile and a
 UK landline rings the landline while Malaysia is off, and `twilio-voice-token` dials the same pick. Tests:
 `scripts/callable-leads.test.ts`.
+
+## Australian leads: message-only, not hidden (2026-11-30, fix/au-leads-in-outreach)
+
+- **Symptom:** Paul added AU web agencies from Find Leads; Outreach showed "154 we can't call hidden" and none of them.
+- **Cause (read-only check on live data, 2026-11-30):** the leads DID save — 162 Australia leads in "Web devs/agencies · WhatsApp"
+  added 23–30 Nov (48 mobiles, 72 landlines, 33 × 1300/1800, 9 no phone), phones already stored as `+61 …`. `callableVerdict`
+  answered "cannot" for every +61 number because browser calling never covers Australia, so the list hid them.
+- **Fix:** new status `message_only` for a valid AU mobile (61 4…) or landline (61 2/3/7/8…): shown, not greyed, sorted after
+  no-phone, reason says mobile or landline; `inCallQueue()` keeps them (and "cannot") out of "Open next ready". 1300/1800/13 stay
+  "cannot". UK numbers are answered by `pickCallNumber` first, so UK is unchanged. Tests: `scripts/callable-leads.test.ts`.
+- **Not changed:** SMS to +61 stays refused (`outreachMarkets.channelOn`, Australia is WHATSAPP_ONLY; SQL twins
+  `outreach_channel_on` / `set_outreach_country`). Turning AU SMS on needs Paul's decision + a migration — plan in the report.

@@ -199,16 +199,35 @@ export const WRONG_NUMBER_CALL_WORDS = 'Blocked: this number is marked wrong. Fi
      callable  — a mobile or landline we can ring;
      freephone — only a freephone / non-geographic number (0800 / 03 / 084 / 087…): shown, sorted after callable leads, warned;
      no_phone  — the phone field is empty (on Find leads the number may simply not be looked up yet): shown, sorted after;
+     message_only — (2026-11-30, fix/au-leads-in-outreach) a valid AUSTRALIAN mobile (+61 4…) or landline (+61 2/3/7/8…).
+                 Browser calling never covers Australia, but Australia is an outreach market we MESSAGE, so the lead is
+                 SHOWN (not greyed), sorted after no_phone, and never offered by "Open next ready". Before this all 162
+                 AU web-dev leads Paul added on 2026-11-23..30 sat behind "N we can't call hidden". UK numbers never reach
+                 this branch (pickCallNumber answers them first), so UK behaviour is unchanged. 1300 / 1800 / 13 numbers
+                 stay "cannot". Whether a +61 mobile may be TEXTED is outreachMarkets.channelOn's call, not this file's.
      cannot    — a number is there but we can't ring it: 09 premium only, not a valid number, or a country whose calling
                  is not switched on.
    A "cannot" lead is HIDDEN by default on those lists (a toggle shows it, greyed, with the reason) — never deleted. */
-export type CallableStatus = 'callable' | 'freephone' | 'no_phone' | 'cannot';
+export type CallableStatus = 'callable' | 'freephone' | 'no_phone' | 'message_only' | 'cannot';
 export interface CallableVerdict { status: CallableStatus; reason: string | null }
 export const CANNOT_CALL_REASONS = {
   premium: 'Only a 09 premium-rate number',
   none: 'Not a phone number we can call',
   country: 'Calling to this country is not switched on',
 } as const;
+export const AU_MESSAGE_ONLY_REASONS = {
+  mobile: 'Australian mobile: browser calling does not cover Australia. Message them instead.',
+  landline: 'Australian landline: browser calling does not cover Australia. Call from your own phone.',
+} as const;
+/** An Australian mobile / landline in E.164 digits (no "+"): 61 + 4 (mobile) or 2/3/7/8 (landline) + 8 digits. */
+const AU_NUMBER = /^61([23478])\d{8}$/;
+/** The phone field's Australian number kind (a mobile wins over a landline), or null. */
+export function auNumberKind(raw: string | null | undefined, country: string | null | undefined): 'mobile' | 'landline' | null {
+  const parts = splitPhones(raw);
+  const kinds = (parts.length ? parts : [String(raw ?? '')]).map((p) => oneNumberDigits(p, country ?? null))
+    .map((d) => (d ? AU_NUMBER.exec(d)?.[1] : undefined)).filter((k): k is string => !!k);
+  return kinds.includes('4') ? 'mobile' : kinds.length ? 'landline' : null;
+}
 
 export function callableVerdict(phone: string | null | undefined, country: string | null | undefined, settings: CountrySettings | null | undefined): CallableVerdict {
   if (!String(phone ?? '').replace(/\D/g, '')) return { status: 'no_phone', reason: 'No phone number' };
@@ -218,11 +237,16 @@ export function callableVerdict(phone: string | null | undefined, country: strin
   /* Nothing left once switched-off countries are dropped: was there a number in a known calling country at all? */
   const any = pickCallNumber(phone, country ?? null);
   if (any.digits) return { status: 'cannot', reason: CANNOT_CALL_REASONS.country };
+  const au = auNumberKind(phone, country);
+  if (au) return { status: 'message_only', reason: AU_MESSAGE_ONLY_REASONS[au] };
   return { status: 'cannot', reason: any.premiumOnly ? CANNOT_CALL_REASONS.premium : CANNOT_CALL_REASONS.none };
 }
 
-/** Sort key: callable first, then freephone-only, then no phone, then cannot. */
-export const CALLABLE_RANK: Record<CallableStatus, number> = { callable: 0, freephone: 1, no_phone: 2, cannot: 3 };
+/** Sort key: callable first, then freephone-only, then no phone, then message-only (Australia), then cannot. */
+export const CALLABLE_RANK: Record<CallableStatus, number> = { callable: 0, freephone: 1, no_phone: 2, message_only: 3, cannot: 4 };
+
+/** May "Open next ready" (a CALL queue) offer this lead? Not a lead we can't call, and not a message-only one. */
+export const inCallQueue = (v: CallableVerdict) => v.status !== 'cannot' && v.status !== 'message_only';
 
 /** Stable re-order of a list by CALLABLE_RANK (ties keep their order). */
 export function sortByCallable<T>(list: readonly T[], verdictOf: (x: T) => CallableVerdict): T[] {
