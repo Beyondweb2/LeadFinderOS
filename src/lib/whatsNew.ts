@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-01-coverage-search-terms', date: '2026-12-01', title: 'Coverage: one list per agency search term', audience: 'all',
+    body: 'The Trade picker on Coverage now has an "Agency search terms" section: web designer, website designer, web design agency, WordPress developer, Shopify developer, SEO agency, SEO consultant and digital marketing agency. Each shows which towns have been searched, have leads added, or have been contacted with exactly those words (or their plural), and each row’s Find leads searches that exact term in that town. Past "web designers" and "web design agency" searches already show; the other six had never been searched, so they start empty.',
+    report: {
+      added: ['Eight agency search terms in the Coverage Trade picker, each with its own searched / added / contacted towns.'],
+      changed: [],
+      removed: [],
+      effect: 'You can see town by town which agency searches are done. The existing "Web designers / digital agencies" trade still counts all of them together, as before.',
+    } },
   { id: '2026-11-30-queue-pace-200', date: '2026-11-30', title: 'WhatsApp queue: about one message every 2–3 minutes', audience: 'admin',
     body: 'The queue now spreads what is actually queued over the first 8 hours of the day (07:00 to 15:00), about one message every 2 to 3 minutes with a small random gap, so 200 can clear in a day. It never goes faster than one every 2 minutes or 30 an hour, never past the number’s daily limit (200, and never above Meta’s own limit for the number), and anything left over waits for tomorrow. It pauses itself and emails you if Meta drops the quality rating to yellow or red (it starts again by itself once the rating is green), or if failures suddenly jump. Quiet hours and each lead’s own time zone are unchanged.',
     report: {

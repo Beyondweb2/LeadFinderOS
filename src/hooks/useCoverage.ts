@@ -13,6 +13,7 @@ import { ABROAD_TOWNS, abroadTownKey, type CoverageCountry } from '@/lib/coverag
 import { MALAYSIA_COVERAGE_TOWNS } from '@/data/malaysiaCoverageTowns';
 import { coveragePairsFor } from '@/lib/malaysiaCoverage';
 import { townPopulation } from '@/lib/abroadTownPopulation';
+import { searchTermOption, narrowPairsToTerm } from '@/lib/coverageSearchTerms';
 
 /* ⚠️ The grading lives in src/lib/coverageState.ts and is unit-tested there. This hook fetches the
    facts and applies it — it deliberately decides nothing about what "worked" means, so the page and
@@ -55,6 +56,49 @@ interface PairsData { pairs: { measured: Pair[]; leads: Pair[]; worked: Pair[]; 
    not a listener in this hook: Coverage is UNMOUNTED when a lead is added (there is no add button on
    that page), so no listener here could ever hear it. invalidateQueries works with no subscriber,
    which is exactly why the fix lives at the write. */
+
+type PairsShape = PairsData['pairs'];
+interface DerivedFacts {
+  facts: CoverageFacts;
+  leadCounts: Map<string, number>;
+  workers: Map<string, CoverageWorker[]>;
+  foundAdded: Map<string, FoundAdded>;
+  searchers: Map<string, CoverageSearcher[]>;
+}
+
+/* Built once per fetch (and once per search term), not per row: coverageKey canonicalises the trade, and doing that
+   inside a 733-row render loop would be the same work 733 times.
+   ⚠️ The endpoint still SENDS `measured` (one entry per completed market audit) and nothing reads
+   it any more — the `measured` rung went with the market view on 2026-09-09. Coverage now answers only what it
+   is used for: which towns have leads, which have been contacted, and how big they are.
+   ⛔ Lead COUNTS come from the same `pairs.leads` the `leads` rung is derived from — one fetch, one truth. */
+function deriveFacts(pairs: PairsShape | null): DerivedFacts {
+  const facts: CoverageFacts = {
+    leadPairs: new Set((pairs?.leads ?? []).map((p) => coverageKey(p.trade, p.town))),
+    workedPairs: new Set((pairs?.worked ?? []).map((p) => coverageKey(p.trade, p.town))),
+    /* ⚠️ UNDEFINED WHEN THE ENDPOINT DOES NOT SEND IT, never an empty Set. hasLeadPool reads absence
+       as "assume a pool" — the old behaviour — whereas an empty Set means "no town has one" and
+       would relabel every row with a priced Find-leads button during a deploy window. */
+    pooledPairs: pairs?.pooled
+      ? new Set(pairs.pooled.map((p) => coverageKey(p.trade, p.town)))
+      : undefined,
+    /* 2026-11-16: a trade+town ANY teammate searched (any run, recorded or not). Undefined when the endpoint sends no
+       runs, so an older deploy grades exactly as before. */
+    searchedPairs: pairs?.runs
+      ? new Set(pairs.runs.map((r) => coverageKey(r.trade, r.town)))
+      : undefined,
+  };
+  return {
+    facts,
+    leadCounts: countLeadsByPair(pairs?.leads ?? []),
+    /* Who worked each pair, folded on the same key as the rung. An older deploy sends no workedBy: no names. */
+    workers: workersByPair(pairs?.workedBy),
+    /* Found vs Added per pair, from the search runs. An older deploy sends no runs: no breakdown (null). */
+    foundAdded: foundAddedByPair(pairs?.runs),
+    /* Who searched each pair and when (2026-11-16). An older deploy sends no searcher: the line is simply not shown. */
+    searchers: searchersByPair(pairs?.runs),
+  };
+}
 
 /** `country` (2026-10-14): UK = uk_towns and every non-Malaysia/Singapore lead, exactly as before; Malaysia /
  *  Singapore = their town list (coverageCountries.ts) and that country's leads only. */
@@ -130,44 +174,21 @@ export function useCoverage(country: CoverageCountry = 'UK') {
   const queryError = townsQuery.error || pairsQuery.error;
   const error = queryError ? (queryError as Error).message : null;
 
-  /* Built once per fetch, not per row: coverageKey canonicalises the trade, and doing that inside a
-     733-row render loop would be the same work 733 times.
-     ⚠️ The endpoint still SENDS `measured` (one entry per completed market audit) and nothing reads
-     it any more — the `measured` rung went with the market view on 2026-09-09, because it graded a
-     town on a market audit and the last one was run on 24 August. Coverage now answers only what it
-     is used for: which towns have leads, which have been contacted, and how big they are. */
-  const facts: CoverageFacts = useMemo(() => ({
-    leadPairs: new Set((pairs?.leads ?? []).map((p) => coverageKey(p.trade, p.town))),
-    workedPairs: new Set((pairs?.worked ?? []).map((p) => coverageKey(p.trade, p.town))),
-    /* ⚠️ UNDEFINED WHEN THE ENDPOINT DOES NOT SEND IT, never an empty Set. hasLeadPool reads absence
-       as "assume a pool" — the old behaviour — whereas an empty Set means "no town has one" and
-       would relabel every row with a priced Find-leads button during a deploy window. */
-    pooledPairs: pairs?.pooled
-      ? new Set(pairs.pooled.map((p) => coverageKey(p.trade, p.town)))
-      : undefined,
-    /* 2026-11-16: a trade+town ANY teammate searched (any run, recorded or not). Undefined when the endpoint sends no
-       runs, so an older deploy grades exactly as before. */
-    searchedPairs: pairs?.runs
-      ? new Set(pairs.runs.map((r) => coverageKey(r.trade, r.town)))
-      : undefined,
-  }), [pairs]);
+  /* Everything the rows are graded from, for the trade picked (see deriveFacts below). */
+  const derived = useMemo(() => deriveFacts(pairs), [pairs]);
+  /* 2026-12-01: an exact search term (coverageSearchTerms.ts) is graded from the SAME pairs cut to that term — built
+     on first use and kept until the next fetch, so switching back and forth costs nothing. */
+  const termCache = useMemo(() => new Map<string, DerivedFacts>(), [pairs]);
 
-  /* ⛔ COUNTED FROM THE SAME `pairs.leads` THE `leads` RUNG IS DERIVED FROM — one fetch, one truth.
-     Built once per fetch rather than per row: coverageKey canonicalises the trade, and doing that
-     inside a 733-row render loop would be the same work 733 times (the reason `facts` is memoised
-     above for exactly the same shape of work). */
-  const leadCounts = useMemo(
-    () => countLeadsByPair(pairs?.leads ?? []),
-    [pairs],
-  );
-  /* Who worked each pair, folded on the same key as the rung. An older deploy sends no workedBy: no names. */
-  const workers = useMemo(() => workersByPair(pairs?.workedBy), [pairs]);
-  /* Found vs Added per pair, from the search runs. An older deploy sends no runs: no breakdown (null). */
-  const foundAdded = useMemo(() => foundAddedByPair(pairs?.runs), [pairs]);
-  /* Who searched each pair and when (2026-11-16). An older deploy sends no searcher: the line is simply not shown. */
-  const searchers = useMemo(() => searchersByPair(pairs?.runs), [pairs]);
-
-  const gradeFor = useCallback((trade: string, includeSuppressed: boolean): GradedTown[] => {
+  const gradeFor = useCallback((tradeOrTerm: string, includeSuppressed: boolean): GradedTown[] => {
+    const term = searchTermOption(tradeOrTerm);
+    let d = derived;
+    if (term) {
+      d = termCache.get(term.slug) ?? deriveFacts(pairs ? narrowPairsToTerm(pairs, term) : null);
+      termCache.set(term.slug, d);
+    }
+    const trade = term ? term.term : tradeOrTerm;
+    const { facts, leadCounts, workers, foundAdded, searchers } = d;
     return towns
       .filter((t) => includeSuppressed || !t.suppressed_at)
       .map((t) => ({
@@ -175,15 +196,13 @@ export function useCoverage(country: CoverageCountry = 'UK') {
         state: coverageStateFor(trade, t, facts),
         leadCount: leadCounts.get(coverageKey(trade, t.name)) ?? 0,
         /* ⛔ A SEPARATE FACT FROM `state`. Measured and has-a-pool are independent — 20 of 42
-           measured markets had no pool — and the row needs both to label its button honestly.
-           Computed here with state and leadCount because facts lives in this hook and coverageKey
-           canonicalisation must not run 733 times in a render loop. */
+           measured markets had no pool — and the row needs both to label its button honestly. */
         hasPool: hasLeadPool(trade, t, facts),
         workers: workers.get(coverageKey(trade, t.name)) ?? [],
         foundAdded: foundAdded.get(coverageKey(trade, t.name)) ?? null,
         searchers: searchers.get(coverageKey(trade, t.name)) ?? [],
       }));
-  }, [towns, facts, leadCounts, workers, foundAdded, searchers]);
+  }, [towns, derived, termCache, pairs]);
 
   const setSuppressed = useCallback(async (townId: string, suppress: boolean, reason?: string) => {
     const { data: res, error: e } = await supabase.functions.invoke('coverage', {

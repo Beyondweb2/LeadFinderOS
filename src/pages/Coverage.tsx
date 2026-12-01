@@ -5,14 +5,19 @@ import { EmptyState, ErrorState, LoadState, PageHeader, ToneChip, type Tone } fr
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { useAuth } from '@/hooks/useAuth';
 import { usePersistedState } from '@/hooks/usePersistedState';
 import NichePanel from '@/components/NichePanel';
 import { NicheCheckCard } from '@/components/NicheCheckCard';
 import { useCoverage } from '@/hooks/useCoverage';
-import { TRADES, TOWN_BAND_DEFAULT_MIN, TOWN_BAND_DEFAULT_MAX, tradeSearchWord } from '@/lib/trades';
+import { TRADES, TOWN_BAND_DEFAULT_MIN, TOWN_BAND_DEFAULT_MAX, tradeSearchWord as tradeWordFor } from '@/lib/trades';
+import { SEARCH_TERM_OPTIONS, searchTermOption, coverageSearchWord } from '@/lib/coverageSearchTerms';
+
+/* 2026-12-01: the picker also holds exact search terms (coverageSearchTerms.ts). For one of those the words searched,
+   and the niche check's words, are the term exactly as typed; for a trade, its searchAs as before. */
+const tradeSearchWord = (label: string) => coverageSearchWord(label, tradeWordFor);
 import {
   COVERAGE_STATES, COVERAGE_LABEL, findLeadsHref, type CoverageState,
 } from '@/lib/coverageState';
@@ -83,7 +88,7 @@ export default function Coverage() {
     'coverage-trade', TRADES[0].label,
     {
       tier: 'local', scope: user?.id,
-      validate: (d) => (typeof d === 'string' && TRADES.some((t) => t.label === d) ? d : null),
+      validate: (d) => (typeof d === 'string' && (TRADES.some((t) => t.label === d) || !!searchTermOption(d)) ? d : null),
     },
   );
   const trade = params.get('trade') || savedTrade;
@@ -260,9 +265,17 @@ export default function Coverage() {
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground">Trade</label>
           <Select value={trade} onValueChange={(v) => setParam('trade', v)}>
-            <SelectTrigger className="w-[220px] max-w-full h-9"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-[260px] max-w-full h-9"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {TRADES.map((t) => <SelectItem key={t.slug} value={t.label}>{t.label}</SelectItem>)}
+              <SelectGroup>
+                <SelectLabel>Trades</SelectLabel>
+                {TRADES.map((t) => <SelectItem key={t.slug} value={t.label}>{t.label}</SelectItem>)}
+              </SelectGroup>
+              <SelectSeparator />
+              <SelectGroup>
+                <SelectLabel>Agency search terms (exact words searched)</SelectLabel>
+                {SEARCH_TERM_OPTIONS.map((o) => <SelectItem key={`term-${o.slug}`} value={o.label}>{o.label}</SelectItem>)}
+              </SelectGroup>
             </SelectContent>
           </Select>
         </div>
@@ -359,6 +372,13 @@ export default function Coverage() {
               </ToneChip>
             ))}
           </span>
+          {searchTermOption(trade) && (
+            <span className="basis-full text-xs text-muted-foreground">
+              Counts only leads and searches made with exactly “{searchTermOption(trade)?.term}” (or its plural). Searches made
+              with other words show under “Web designers / digital agencies” instead. A term never searched before starts
+              empty and fills from its first search.
+            </span>
+          )}
         </div>
       )}
 
