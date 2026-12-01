@@ -546,3 +546,14 @@ present), `unverifiable` (no town AND a settled note), `unchecked` (everything e
 - Coverage reads every run in the book (Sales searches too). Adds from the Add-a-lead dialog or a CSV have
   no run and are not in Added. Search, qualification, dedupe, ownership and claiming unchanged.
 - Tests: `scripts/coverage-found-added.test.ts`; live `supabase/tests/coverage-found-added.sql` (rolled back).
+
+## Agency search terms on Coverage (2026-12-01, branch `coverage-agency-niches`)
+
+The Trade picker has a second group, "Agency search terms": web designer, website designer, web design agency, WordPress
+developer, Shopify developer, SEO agency, SEO consultant, digital marketing agency (`src/lib/coverageSearchTerms.ts`).
+These are NOT trades and are not in `TRADES` (that would steal aliases from the umbrella "Web designers / digital
+agencies", which is unchanged). Picking one narrows the same `coverage` pairs to leads/searches whose stored words are
+exactly that term or its plural (case/punctuation ignored), then grades with the usual rules (`useCoverage` →
+`deriveFacts`). Find leads / niche check use the exact term. Client-only: no edge or SQL change.
+Data at build time (read-only, 2026-12-01): "web designers" 2,520 leads / 66 searches, "web design agency" 335 / 9;
+the other six had never been searched, so they start empty. Test: `scripts/coverage-search-terms.test.ts`.
