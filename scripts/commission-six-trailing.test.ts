@@ -225,7 +225,7 @@ console.log('── 4. THE SIX-MONTH FORECAST ──');
   const fe = commissionForecast(endedRun.lines, endedRun.clients.map((c) => ({ leadId: c.leadId, business: c.leadId, nextPaymentAt: '2026-12-10T10:00:00Z', paymentsLeft: c.commissionablePaymentsLeft, monthlyGbp: 99, live: true })), TODAY);
   ok(fe.expectedTotal === 0 && fe.months[0].earnedNewSale === 29.7, 'an ended seller: what they earned shows, nothing more is expected');
   const loader = read('supabase/functions/_shared/earnings.ts');
-  ok(/const FORECAST_LIVE = new Set\(\["active", "trialing"\]\)/.test(loader) && /nextPaymentAt: l\?\.subscription_renews_at/.test(loader), "the loader expects only from active / trialing subscriptions, on Stripe's next billing date");
+  ok(/const FORECAST_LIVE = new Set\(\["active", "trialing"\]\)/.test(loader) && /nextPaymentAt: upcomingChargeAt\(l\?\.subscription_renews_at, l\?\.payment_date\)/.test(loader), "the loader expects only from active / trialing subscriptions, on Stripe's next billing date (never the sign-up day — clientContract.upcomingChargeAt)");
 }
 
 console.log('── 5. THE EXAMPLE: 20 SALES A MONTH AT £99 ──');

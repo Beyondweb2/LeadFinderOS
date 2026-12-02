@@ -397,6 +397,13 @@ console.log('\n── 6. FIRST CONTACT AFTER PAYMENT IS PAUL\'S ──');
   ok(owed.state === 'waiting_findable' && owed.next.key === 'contact_client' && owed.next.action, `a new client → WAITING FOR FINDABLE, Paul's action (got ${owed.state} / ${owed.next.label})`);
   ok(/Introduce yourself and send the setup link — by Wed 7 Oct/.test(owed.next.label), 'with the due date in the step');
   ok(matchesFilter(owed, 'attention'), 'it sits in "Needs attention"');
+  /* 2026-12-02 (London Domestic Maintenance): the label names who owes the MISSING items; first contact stays the step. */
+  const owedClientItems = deliveryStage(stageInput({ lead: { first_contact_owed_since: '2026-10-05T10:00:00Z', payment_date: '2026-10-05', client_contacted_at: null },
+    ob: { services_list: ['Rewiring'], areas_list: ['Halifax'], confirmed_location: 'Halifax', website_platform: 'no_website', plan_tier: 'new_site', website_addon: true, gbp_status: 'will_do', domain_status: 'new', dns_permission: true, materials_confirmed: true, authority_confirmed: true } }));
+  ok(owedClientItems.state === 'waiting_client' && owedClientItems.stateLabel === 'WAITING FOR CLIENT' && owedClientItems.next.key === 'contact_client' && matchesFilter(owedClientItems, 'attention'),
+    `first contact owed but the missing item is the client's (GBP) → WAITING FOR CLIENT, step still "Introduce yourself" (got ${owedClientItems.stateLabel} / ${owedClientItems.next.key})`);
+  const neverAsked = deliveryStage({ ...stageInput({ lead: { first_contact_owed_since: '2026-10-05T10:00:00Z', payment_date: '2026-10-05', client_contacted_at: null }, ob: null }), onboarding: null });
+  ok(neverAsked.state === 'waiting_findable', `no onboarding answers yet → still WAITING FOR FINDABLE: we have not asked them anything (got ${neverAsked.state})`);
   const late = deliveryStage({ ...stageInput({ lead: { first_contact_owed_since: '2026-10-05T10:00:00Z', payment_date: '2026-10-05', client_contacted_at: null } }), today: '2026-10-09' });
   ok(late.firstContact.state === 'overdue' && /overdue since/.test(late.next.label), 'past the due day → overdue');
   const done = deliveryStage(stageInput({ lead: { first_contact_owed_since: '2026-10-05T10:00:00Z', payment_date: '2026-10-05', client_contacted_at: '2026-10-06T09:00:00Z' } }));

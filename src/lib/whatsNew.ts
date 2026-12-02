@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-02-paid-client-plan-name', date: '2026-12-02', title: 'Paid clients: the plan they signed, the real next payment, who setup waits on', audience: 'admin',
+    body: 'A client on the new plans now shows the plan they signed, for example "Findable Essential, 12 months", on the client page and in the new-client email. It used to say "Findable Build", which is only the old plan’s name. Until the first monthly payment is set, the page says it is not scheduled yet and that it starts after the refund window, instead of showing the payment day as the next charge. The setup label now says who the missing items are waiting on (for example WAITING FOR CLIENT when only their Google Business Profile access is missing). Your first-contact step still shows as the next step.',
+    report: {
+      added: ['"First monthly payment not scheduled yet" on the client page until the Payment Start Date is set.'],
+      changed: ['Plan name on the client page and in the new-client email: the plan they signed (Findable Essential / Findable Complete).', 'Next payment date: never the day they paid. Stripe’s £0 trial-start invoice no longer marks the subscription active or sets a date.', 'Setup label: names who the missing items wait on. First contact stays the next step.', 'Sales earnings forecast: no expected payment on the day of sign-up.'],
+      removed: [],
+      effect: 'The client page and the email match the signed agreement and what Stripe will actually charge. Nothing in Stripe was changed.',
+    } },
   { id: '2026-12-01-coverage-search-terms', date: '2026-12-01', title: 'Coverage: one list per agency search term', audience: 'all',
     body: 'The Trade picker on Coverage now has an "Agency search terms" section: web designer, website designer, web design agency, WordPress developer, Shopify developer, SEO agency, SEO consultant and digital marketing agency. Each shows which towns have been searched, have leads added, or have been contacted with exactly those words (or their plural), and each row’s Find leads searches that exact term in that town. Past "web designers" and "web design agency" searches already show; the other six had never been searched, so they start empty.',
     report: {

@@ -24,7 +24,7 @@ import {
 } from '../src/lib/quickClose.ts';
 import { afterTermRepLine } from '../src/lib/planTerms.ts';
 import { commissionLines, earningsTotals, type LedgerRow } from '../src/lib/commission.ts';
-import { clientContract } from '../src/lib/clientContract.ts';
+import { clientContract, upcomingChargeAt } from '../src/lib/clientContract.ts';
 import { resultsEmailParagraphs } from '../src/lib/remeasureResults.ts';
 import { domainAuthority, domainInputFromRow } from '../src/lib/domainAuthority.ts';
 
@@ -258,6 +258,23 @@ ok(clientContract({ lead: { contract_total_payments: null }, onboarding: { plan_
 const opt = clientContract({ lead: { contract_total_payments: 6, amount_paid: 99, stripe_subscription_id: 'sub_1', subscription_status: 'trialing', subscription_renews_at: '2026-11-10T11:00:00Z' }, onboarding: { plan_tier: 'keep' }, ledger: [{ kind: 'initial', status: 'succeeded', amount_gbp: 99 }] });
 ok(opt.name === 'Findable Optimise' && opt.totalPayments === 6 && opt.paymentsMade === 1 && opt.paymentsRemaining === 5 && opt.nextPaymentAt === '2026-11-10T11:00:00Z' && opt.work === 'optimising', 'admin record: Findable Optimise · 6 payments · 1 paid · 5 remaining · next 10 Nov · optimising');
 ok(clientContract({ lead: { contract_total_payments: 12, amount_paid: 99 }, onboarding: { plan_tier: 'new_site' } }).note?.includes('No live monthly schedule'), 'a contracted client with no live subscription is flagged');
+/* 2026-12-02, the first real Essential sale: the £0 trial-start invoice wrote "active, renews = the moment they paid". */
+const ldm = clientContract({ lead: { contract_total_payments: 12, payment_plan: 'twelve', amount_paid: 99, stripe_subscription_id: 'sub_1', subscription_status: 'active', subscription_renews_at: '2026-12-02T06:39:19+00:00', payment_date: '2026-12-02' }, onboarding: { plan_tier: 'new_site' }, ledger: [{ kind: 'initial', status: 'succeeded', amount_gbp: 99 }] });
+ok(ldm.name === 'Findable Essential, 12 months', `the plan they signed is the name, never "Findable Build" (got ${ldm.name})`);
+ok(ldm.nextPaymentAt === null && /not scheduled yet/.test(ldm.note ?? '') && /36 days after the baseline/.test(ldm.note ?? ''), `a renewal on the sign-up day is not a next charge — "not scheduled yet, starts after the refund window" (got ${ldm.nextPaymentAt} / ${ldm.note})`);
+const ldmSet = clientContract({ lead: { contract_total_payments: 12, payment_plan: 'twelve', amount_paid: 99, stripe_subscription_id: 'sub_1', subscription_status: 'trialing', subscription_renews_at: '2027-01-14T00:00:00Z', payment_date: '2026-12-02' }, ledger: [{ kind: 'initial', status: 'succeeded', amount_gbp: 99 }] });
+ok(ldmSet.nextPaymentAt === '2027-01-14T00:00:00Z' && ldmSet.note === null, 'once the Payment Start Date is set, the real date is shown');
+ok(clientContract({ lead: { contract_total_payments: 12, payment_plan: 'complete' } }).name === 'Findable Complete' && clientContract({ lead: { contract_total_payments: 12 } }).name === 'Findable Build',
+  'Complete reads "Findable Complete"; a blank plan (the old v5 offer) stays "Findable Build"');
+ok(upcomingChargeAt('2026-11-10T11:00:00Z', null) === '2026-11-10T11:00:00Z' && upcomingChargeAt('2026-12-02T23:00:00Z', '2026-12-02') === null && upcomingChargeAt(null, '2026-12-02') === null,
+  'upcomingChargeAt: no payment day = unchanged; on the payment day = no charge');
+{
+  const wh = read('supabase/functions/stripe-webhook/index.ts');
+  ok(/amount_paid\?: number \}\)\.amount_paid \?\? 0\) <= 0\) \{\s*\n[^\n]*\n\s*break;/.test(wh), 'stripe-webhook: a £0 invoice (trial start) never writes "active" or a renewal date');
+  ok(/lines\?\.data/.test(wh) && !/subscription_renews_at: typeof periodEnd/.test(wh), "stripe-webhook: the renewal date is the paid line's period end, not the invoice's own period_end");
+  ok(/\$\{planFullName\(paidPlan\)\} - AI visibility/.test(wh), 'stripe-webhook: the "For:" line names the plan they signed');
+  ok(/upcomingChargeAt\(l\?\.subscription_renews_at, l\?\.payment_date\)/.test(read('supabase/functions/_shared/earnings.ts')), 'the commission forecast uses the same next-charge rule');
+}
 
 console.log('── WORDING ──');
 /* v5 (2026-10-16): one plan for sale, so the summary names Build's 12 payments and never Optimise. */
