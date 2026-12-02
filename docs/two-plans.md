@@ -54,6 +54,15 @@ results go out on time (`clientTimeline.paymentStartV7`).
   `loadTimelineFacts` now passes the plan's count (`recurringPaymentsNeeded`). No 6-month client had paid yet.
 - A Stripe session created on v6 before this deploy that completes afterwards is verified against v6 (`payment-hold.ts`),
   not held.
+- 🔴 2026-12-02, first real Essential sale (London Domestic Maintenance, `twelve`): (1) the client page and the email's
+  "For:" line said "Findable Build" — a plan client is now named by `planFullName` (`clientContract`, stripe-webhook);
+  (2) Stripe's £0 trial-start invoice fired `invoice.paid`, writing `active` and renews_at = the payment moment
+  ("next 2 Dec"). `invoice.paid` now ignores £0 and takes the renewal from the paid line's period end;
+  `upcomingChargeAt` hides a renewal on/before the payment day and the page says the first monthly is not scheduled
+  yet (also the commission forecast); (3) first contact forced WAITING FOR FINDABLE beside client-owed items — the
+  label now names who owes the missing items (`deliveryStage`). Their `paid_for` text was corrected by hand (only that
+  field). Their stored `subscription_status`/`renews_at` were left as written; the next `customer.subscription.updated`
+  or Payment Start write replaces them. Stripe untouched.
 
 ## Where the plan reaches
 
