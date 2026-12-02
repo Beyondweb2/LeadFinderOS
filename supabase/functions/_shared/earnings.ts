@@ -16,6 +16,7 @@ import {
 } from "../../../src/lib/commission.ts";
 import { FINDABLE_MONTHLY_GBP, SERVICE_ROUTE_NAME, isServiceRoute, serviceRouteForTotal } from "../../../src/lib/findableOffer.ts";
 import { approvalDay } from "../../../src/lib/clientTimeline.ts";
+import { upcomingChargeAt } from "../../../src/lib/clientContract.ts";
 import { PAYMENT_PLAN_SPEC, isPaymentPlan } from "../../../src/lib/paymentPlans.ts";
 import { buildOwed, type LinePaymentRow, type OwedView } from "../../../src/lib/commissionOwed.ts";
 import { monthlyDiffers } from "../../../src/lib/salePlan.ts";
@@ -128,10 +129,10 @@ export async function loadEarnings(service: Service, personId: string | null, to
   const sales = new Set([...roles.filter((r) => r.role === "sales").map((r) => r.user_id), ...disabledNow]);
   for (const a of admins) sales.delete(a);
   const leadIds = [...new Set(ledger.map((r) => r.lead_id).filter((x): x is string => !!x))];
-  type LeadBits = { business_name: string | null; sold_by_user_id: string | null; subscription_status: string | null; contract_total_payments: number | null; payment_plan?: string | null; subscription_renews_at: string | null; service_terminated_at: string | null; status: string | null; remeasure_results_sent_at: string | null };
+  type LeadBits = { business_name: string | null; sold_by_user_id: string | null; subscription_status: string | null; contract_total_payments: number | null; payment_plan?: string | null; subscription_renews_at: string | null; payment_date?: string | null; service_terminated_at: string | null; status: string | null; remeasure_results_sent_at: string | null };
   const leads = new Map<string, LeadBits>();
   for (let i = 0; i < leadIds.length; i += 150) {
-    const { data, error } = await service.from("outreach_leads").select("id, business_name, sold_by_user_id, subscription_status, contract_total_payments, payment_plan, subscription_renews_at, service_terminated_at, status, remeasure_results_sent_at").in("id", leadIds.slice(i, i + 150));
+    const { data, error } = await service.from("outreach_leads").select("id, business_name, sold_by_user_id, subscription_status, contract_total_payments, payment_plan, subscription_renews_at, payment_date, service_terminated_at, status, remeasure_results_sent_at").in("id", leadIds.slice(i, i + 150));
     if (error) throw new Error(error.message);
     for (const l of (data ?? []) as (LeadBits & { id: string })[]) leads.set(l.id, l);
   }
@@ -232,7 +233,7 @@ export async function loadEarnings(service: Service, personId: string | null, to
   const forecast = commissionForecast(lines, clients.map((c) => {
     const l = leads.get(c.leadId);
     return {
-      leadId: c.leadId, business: l?.business_name ?? "Client", nextPaymentAt: l?.subscription_renews_at ?? null,
+      leadId: c.leadId, business: l?.business_name ?? "Client", nextPaymentAt: upcomingChargeAt(l?.subscription_renews_at, l?.payment_date),
       paymentsLeft: c.commissionablePaymentsLeft, monthlyGbp: c._proj.monthlyGbp, fixedPerPayment: c.fixedPerPayment, live: !!l?.subscription_status && FORECAST_LIVE.has(l.subscription_status),
     };
   }), todayIso);

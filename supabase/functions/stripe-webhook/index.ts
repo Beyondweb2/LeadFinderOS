@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { startPaidBaseline } from "../_shared/audit-baseline.ts";
 import { createDelayedSubscription, resolvePaidRoute, subscriptionEndedByTerm, subscriptionRoute, subscriptionTotalPayments, type DelayedSubscriptionLead } from "../_shared/delayed-subscription.ts";
 import { establishLeadPayment, markOnboardingPaid, stampFirstContactOwed } from "../_shared/payment-state.ts";
-import { PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, paymentPlanFromMeta, planAfterWords, planTransfersAtPayment, type PaymentPlan } from "../../../src/lib/paymentPlans.ts";
+import { PAYMENT_PLAN_SPEC, planFullName, paymentPlanFromMeta, planAfterWords, planTransfersAtPayment, type PaymentPlan } from "../../../src/lib/paymentPlans.ts";
 import { planPaymentCountLine, planSoldLine } from "../../../src/lib/newClientEmailWords.ts";
 import { clientClosed, maySetSubscriptionStatus, paymentDayOf, type ClosedReason, type PaymentStateLead } from "../../../src/lib/paymentState.ts";
 import { firstContactDueDay, firstContactDueLabel } from "../../../src/lib/firstContact.ts";
@@ -1281,7 +1281,8 @@ Deno.serve(async (req) => {
                site at all), deliberately — they are the same job and the reason is not actionable. */
             const paidForLabel = paid.route
               ? (paidPlan !== "legacy_twelve"
-                ? `${SERVICE_ROUTE_NAME[paid.route]} - AI visibility + new website (${PAYMENT_PLAN_NAME[paidPlan]}, ${PAYMENT_PLAN_SPEC[paidPlan].totalPayments} payment${PAYMENT_PLAN_SPEC[paidPlan].totalPayments === 1 ? "" : "s"})`
+                /* ⛔ The plan they signed names it (2026-12-02): "Findable Essential, 12 months", never "Findable Build". */
+                ? `${planFullName(paidPlan)} - AI visibility + new website (${PAYMENT_PLAN_SPEC[paidPlan].totalPayments} payment${PAYMENT_PLAN_SPEC[paidPlan].totalPayments === 1 ? "" : "s"})`
                 : `${SERVICE_ROUTE_NAME[paid.route]} - ${paid.route === "build" ? "AI visibility + new website" : "AI visibility on their existing website"} (${totalPaymentsFor(paid.route)} payments)`)
               : boughtWebsite
                 ? "Findable - AI visibility (first cycle) + website build + hosting"
@@ -1709,10 +1710,22 @@ Deno.serve(async (req) => {
             });
           }
         }
-        const periodEnd = (inv as { period_end?: number }).period_end;
+        /* 🔴 A £0 INVOICE IS NOT A PAYMENT AND SAYS NOTHING ABOUT THE NEXT ONE (2026-12-02). Creating the held
+           subscription makes Stripe issue a £0 trial-start invoice; it fired invoice.paid and wrote "active" with
+           renews_at = that invoice's period_end, which is the moment the subscription was created. The first real
+           Essential client then read "next 2 Dec" on the day they paid, while the monthlies wait for the baseline.
+           customer.subscription.updated keeps the status; nothing here is written for £0. */
+        if (Number((inv as { amount_paid?: number }).amount_paid ?? 0) <= 0) {
+          console.log(`[stripe-webhook] invoice.paid £0 for subscription ${subId} (trial start) - no change to the lead`);
+          break;
+        }
+        /* The NEXT charge is the end of the period this invoice paid for — its line's period. The invoice's own
+           period_end is the previous period's end (≈ today), never the next charge. Unreadable = left as it was. */
+        const linePeriodEnd = ((inv as { lines?: { data?: Array<{ period?: { end?: number } }> } }).lines?.data ?? [])
+          .map((l) => l.period?.end).find((n): n is number => typeof n === "number");
         const wrote = await setFindableSubscription(leadId, {
           subscription_status: "active",
-          subscription_renews_at: typeof periodEnd === "number" ? new Date(periodEnd * 1000).toISOString() : null,
+          ...(typeof linePeriodEnd === "number" ? { subscription_renews_at: new Date(linePeriodEnd * 1000).toISOString() } : {}),
         }, "invoice.paid");
         /* An invoice PAID for a closed client: recorded in the ledger above (it is a fact; commission
            on it is 0 — commission.ts reads the client's end), never reactivated, and Paul is told. */

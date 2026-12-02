@@ -187,11 +187,17 @@ export function deliveryStage(i: StageInput): StageResult {
   /* ⛔ FIRST CONTACT IS PAUL'S (M-018, firstContact.ts): until he records that he introduced himself and
      sent the setup link, the one next step is his — never "waiting for client" before we have asked the
      client for anything. Applies only in setup and only to clients paid since the rule existed. */
+  const waiting: DeliveryState = r.waitingOn === 'sales' ? 'waiting_sales' : r.waitingOn === 'client' ? 'waiting_client' : 'waiting_findable';
+  /* 🔴 THE LABEL NAMES WHO OWES THE MISSING ITEMS (2026-12-02, London Domestic Maintenance): first contact used to force
+     WAITING FOR FINDABLE beside "Setup 7/9" while both missing items were the client's (GBP access …). First contact
+     stays Paul's next step; the label says who the setup is waiting on. Only a client we have not asked anything yet
+     (no onboarding answers) or one whose setup is complete reads WAITING FOR FINDABLE, as M-018 intended. */
   if (contact.state === 'owed' || contact.state === 'overdue') {
-    return result('setup', step('contact_client', contact.label ?? 'Introduce yourself and send the setup link', true, 'setup'), 'waiting_findable');
+    const asked = !!i.onboarding;
+    return result('setup', step('contact_client', contact.label ?? 'Introduce yourself and send the setup link', true, 'setup'),
+      r.ready || (waiting === 'waiting_client' && !asked) ? 'waiting_findable' : waiting);
   }
   if (r.ready) return result('setup', step('submit', 'Submit for delivery', true, 'setup'), 'ready_to_submit');
-  const waiting: DeliveryState = r.waitingOn === 'sales' ? 'waiting_sales' : r.waitingOn === 'client' ? 'waiting_client' : 'waiting_findable';
   return result('setup', setupStep(r), waiting);
 }
 
