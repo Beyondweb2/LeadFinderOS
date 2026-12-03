@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isServiceEndReason, type ServiceEndReason } from "../../../src/lib/serviceEnd.ts";
 import { clientContract } from "../../../src/lib/clientContract.ts";
+import { PRESALE_LEAD_COLUMNS, PRESALE_ONBOARDING_COLUMNS, presaleView } from "../_shared/presale-baseline.ts";
 import { attachPersistedQueueProgress } from "../../../src/lib/baselineProgress.ts";
 import { isUpstreamOutage } from "../_shared/operator-auth.ts";
 import { refusalBody, requireAdmin } from "../_shared/access.ts";
@@ -119,6 +120,8 @@ const HUB_LIST_COLUMNS =
 /* The prospect audits a paid client arrives with: the hook / quick check / free check. Never a baseline,
    a measurement, Discovery or a replay (those are delivery, shown elsewhere on the hub). */
 const PROSPECT_AUDIT_PURPOSES = ["audit", "free_check"];
+/* 2026-12-03: a client sold on a wider check has no hook, so the newest of these stands in (src/lib/earlierAudits.ts). */
+const WIDER_PRESALE_PURPOSES = ["discovery", "targeted"];
 /* What a salesperson recorded about the conversation: the context Paul needs to pick it up. */
 const HANDOFF_ACTIVITY_KINDS = ["note", "call_outcome", "contact_logged", "report_link", "stage_changed", "call_booked", "website_control_set", "lead_added"];
 
@@ -218,6 +221,23 @@ async function onboardingRowFor(service: any, leadId: string): Promise<Record<st
   return latest ?? null;
 }
 
+/** The pre-sale baseline for the hub (its own narrow reads: the hub's column lists stay as they are). */
+// deno-lint-ignore no-explicit-any
+async function hubPresaleView(service: any, leadId: string, onboardingId: string) {
+  try {
+    const [l, o] = await Promise.all([
+      service.from("outreach_leads").select(PRESALE_LEAD_COLUMNS).eq("id", leadId).maybeSingle(),
+      service.from("onboarding_responses").select(PRESALE_ONBOARDING_COLUMNS).eq("id", onboardingId).maybeSingle(),
+    ]);
+    if (l.error) throw l.error;
+    if (o.error) throw o.error;
+    return l.data ? await presaleView(service, l.data, o.data) : null;
+  } catch (e) {
+    console.error("[paid-client-hub] pre-sale baseline not read:", (e as { message?: string })?.message ?? e);
+    return null;
+  }
+}
+
 /** Everything the handoff needs beyond the lead + onboarding rows, for MANY leads in three reads. */
 // deno-lint-ignore no-explicit-any
 async function handoffEvidenceFor(service: any, leadIds: string[]) {
@@ -226,7 +246,7 @@ async function handoffEvidenceFor(service: any, leadIds: string[]) {
     service.from("onboarding_responses").select("lead_id,updated_at," + HUB_ONBOARDING_COLUMNS).in("lead_id", ids).order("updated_at", { ascending: false }),
     service.from("lead_crawl_checks").select("lead_id").in("lead_id", ids),
     service.from("ai_audits").select("id,lead_id,short_code,created_at,audit_purpose").in("lead_id", ids)
-      .or("audit_purpose.is.null," + PROSPECT_AUDIT_PURPOSES.map((p) => "audit_purpose.eq." + p).join(","))
+      .is("archived_at", null).or("audit_purpose.is.null," + [...PROSPECT_AUDIT_PURPOSES, ...WIDER_PRESALE_PURPOSES].map((p) => "audit_purpose.eq." + p).join(","))
       .order("created_at", { ascending: false }),
   ]);
   if (ob.error) throw ob.error;
@@ -240,7 +260,11 @@ async function handoffEvidenceFor(service: any, leadIds: string[]) {
   }
   const crawled = new Set(((crawls.data ?? []) as Array<{ lead_id: string }>).map((r) => r.lead_id));
   const auditByLead = new Map<string, Record<string, unknown>>();
-  for (const a of (audits.data ?? []) as Array<Record<string, unknown>>) if (!auditByLead.has(String(a.lead_id))) auditByLead.set(String(a.lead_id), a);
+  const wider = (a: Record<string, unknown>) => WIDER_PRESALE_PURPOSES.includes(String(a.audit_purpose ?? ""));
+  for (const a of (audits.data ?? []) as Array<Record<string, unknown>>) {
+    const cur = auditByLead.get(String(a.lead_id));
+    if (!cur || (wider(cur) && !wider(a))) auditByLead.set(String(a.lead_id), a);
+  }
   return { onboardingByLead, crawled, auditByLead };
 }
 
@@ -500,6 +524,8 @@ Deno.serve(async (req) => {
       if (body.handoff === false) {
         return json({ ok: true, client: { lead, onboarding: onboarding ?? null, onboarding_unpaid: onboardingUnpaid, audit, runs, pages, crawl, crawl_job: crawlJob } });
       }
+      /* A full baseline measured before they paid, while there is no paid one yet. Read only; a failed read shows nothing. */
+      const presale = auditId || !onboarding ? null : await hubPresaleView(service, leadId, String((onboarding as unknown as { id: string }).id));
       const visibility = audit ? await baselineVisibility(service, audit as Record<string, unknown>, runs) : null;
       /* What they bought: Findable Build / Optimise, payments made and remaining, the next charge. */
       const contract = clientContract({ lead: lead as Record<string, never>, onboarding: (onboarding ?? null) as Record<string, unknown> | null, ledger: (await ledgerFor(service, [leadId])).get(leadId) ?? [] });
@@ -565,7 +591,7 @@ Deno.serve(async (req) => {
       let intake: Awaited<ReturnType<typeof intakeView>> = null;
       try { intake = await intakeView(service, leadId); }
       catch (e) { console.error("[paid-client-hub] intake view failed (non-blocking):", (e as { message?: string })?.message ?? e); }
-      return json({ ok: true, client: { lead, onboarding: onboarding ?? null, onboarding_unpaid: onboardingUnpaid, audit, runs, pages, crawl, crawl_job: crawlJob, handoff, contract, baseline_visibility: visibility, intake } });
+      return json({ ok: true, client: { lead, onboarding: onboarding ?? null, onboarding_unpaid: onboardingUnpaid, audit, runs, pages, crawl, crawl_job: crawlJob, handoff, contract, baseline_visibility: visibility, presale, intake } });
     }
 
     /* ══ THE INTAKE ALONE (the card polls this while research runs — never the whole page) ═════════════ */

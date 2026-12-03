@@ -99,6 +99,7 @@ export function describeStartSkip(skipped: string): string {
     case 'lead_refunded': return 'This client was refunded; a refunded client never gets another baseline.';
     case 'no_business_type': return 'Add a business category before starting the baseline.';
     case 'no_location': return 'Add a primary location before starting the baseline.';
+    case 'awaiting_access_date': return 'The baseline starts on its own once the Access Date is confirmed (Client timeline on the client page).';
     case 'no_lead_id': return 'The onboarding record has no linked lead, so nothing can be measured.';
     case START_IN_PROGRESS_SKIP: return 'The baseline is already being started.';
     default: return `The baseline did not start: ${skipped}.`;

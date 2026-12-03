@@ -1,6 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { recordLeadEvent } from "../_shared/client-setup.ts";
 import { startPaidBaseline } from "../_shared/audit-baseline.ts";
+import { findPresaleBaseline, presaleApproval, presaleMark, presaleView } from "../_shared/presale-baseline.ts";
+import { presaleMarkOf } from "../../../src/lib/earlierAudits.ts";
 import { isUpstreamOutage } from "../_shared/operator-auth.ts";
 import { refusalBody, requireAdmin } from "../_shared/access.ts";
 import { BASELINE_QUESTIONS } from "../../../src/lib/auditQuestionCounts.ts";
@@ -136,7 +138,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: lead, error: leadErr } = await service.from("outreach_leads")
-      .select("id, user_id, business_name, category, search_keyword, search_location, derived_town, website, country, services_included, service_areas, website_build, baseline_audit_id, remeasure_audit_id, remeasure_results_sent_at")
+      .select("id, user_id, business_name, category, search_keyword, search_location, derived_town, website, country, services_included, service_areas, website_build, baseline_audit_id, remeasure_audit_id, remeasure_results_sent_at, sold_at, payment_date, status, service_terminated_at")
       .eq("id", row.lead_id).eq("user_id", user.id).maybeSingle();
     if (leadErr) throw leadErr;
     if (!lead) return json({ ok: false, error: "lead_not_found" }, 404);
@@ -233,7 +235,9 @@ Deno.serve(async (req) => {
     /* THE MEASUREMENT'S HEALTH (src/lib/measurementHealth.ts) and the BUDGET (src/lib/auditBudget.ts):
        read only, so Paul sees complete / partial / capped / failed and whether client measurement has
        room — never a silent "Baseline running". */
-    const pointer = (lead as { baseline_audit_id?: string | null }).baseline_audit_id ?? (typeof row.audit_id === "string" ? row.audit_id : null);
+    /* ⛔ THE LEAD'S POINTER ONLY (2026-12-03). This fell back to onboarding_responses.audit_id, which before a baseline exists is the
+       prospect report they signed up from: London Domestic Maintenance's 39-question Discovery was read here as "their baseline". */
+    const pointer = (lead as { baseline_audit_id?: string | null }).baseline_audit_id ?? null;
     const replayId = (lead as { remeasure_audit_id?: string | null }).remeasure_audit_id ?? null;
     const [baselineHealth, replayHealth, budget] = await Promise.all([
       pointer ? loadMeasurementHealth(service, pointer) : Promise.resolve(null),
@@ -269,10 +273,12 @@ Deno.serve(async (req) => {
         health: replayHealth ? { ...summariseHealth(replayHealth.health), frozen_at: replayHealth.frozenAt } : null,
       } : null,
       budget,
+      /* The full baseline measured before they paid, when there is one (src/lib/earlierAudits.ts). A failed read is "none shown", never a block. */
+      presale: await presaleView(service, lead as Record<string, unknown>, row).catch((e) => { console.error("[paid-baseline] presale", errMsg(e)); return null; }),
     };
     if (action === "get") return json({ ok: true, baseline: details });
 
-    if (["generate", "balanced", "discovery_generate", "discovery_run", "save", "approve", "run", "save_context", "reopen_approved", "opportunities", "opportunity_save", "opportunity_check", "retry_missing", "accept_partial", "send_results"].indexOf(action) < 0) return json({ ok: false, error: "unsupported_action" }, 400);
+    if (["generate", "balanced", "discovery_generate", "discovery_run", "save", "approve", "run", "save_context", "reopen_approved", "opportunities", "opportunity_save", "opportunity_check", "retry_missing", "accept_partial", "send_results", "use_presale", "measure_fresh"].indexOf(action) < 0) return json({ ok: false, error: "unsupported_action" }, 400);
     const leadOwner = String((lead as { user_id?: string }).user_id ?? user.id);
     const callEnvEarly = { url, secret: Deno.env.get("CRON_SECRET") ?? "", serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", userId: user.id };
 
@@ -359,13 +365,54 @@ Deno.serve(async (req) => {
       const now = new Date().toISOString();
       const prior = (row.baseline_meta && typeof row.baseline_meta === "object") ? row.baseline_meta as Record<string, unknown> : {};
       const corrections = Array.isArray(prior.corrections) ? prior.corrections as unknown[] : [];
-      const meta = { ...prior, corrections: [...corrections, { at: now, by: user.id, reason, questions_before: questions, approved_at_before: row.baseline_approved_at ?? null }] };
+      /* A reopened set is measured fresh when it is approved again: the pre-sale answers belong to the set as it was. */
+      const { presale_baseline: wasPresale, ...rest } = prior as Record<string, unknown> & { presale_baseline?: unknown };
+      const meta = { ...rest, ...(wasPresale ? { presale_declined: { at: now, by: user.id, audit: wasPresale } } : {}), corrections: [...corrections, { at: now, by: user.id, reason, questions_before: questions, approved_at_before: row.baseline_approved_at ?? null }] };
       const { data: updated, error } = await service.from("onboarding_responses").update({
         baseline_status: "needs_approval", baseline_meta: meta, updated_at: now,
       }).eq("id", row.id).eq("status", "paid").eq("baseline_status", "approved").select("id").maybeSingle();
       if (error) throw error;
       requireUpdatedRow(updated, "baseline_state_changed");
       return json({ ok: true, baseline: { ...details, status: "needs_approval", meta } });
+    }
+    /* ══ THE BASELINE MEASURED BEFORE THEY PAID (Paul, 2026-12-03, _shared/presale-baseline.ts) ══════
+       use_presale   — approve those exact 20 and keep their stored answers: nothing is asked again. The answers are copied in
+                       by startPaidBaseline once the Access Date is confirmed, so every date still runs from then.
+       measure_fresh — keep the approved 20 but ask them again at the Access Date (the normal paid run). */
+    if (action === "use_presale") {
+      if (isFrozenBaselineStatus(status)) return json({ ok: false, error: "baseline_questions_locked" }, 409);
+      const L = lead as { baseline_audit_id?: string | null; status?: string | null; service_terminated_at?: string | null };
+      if (L.baseline_audit_id) return json({ ok: false, error: "baseline_already_measured", detail: "This client already has a baseline measurement." }, 409);
+      if (L.status === "refunded" || L.service_terminated_at) return json({ ok: false, error: "client_ended", detail: "This client's service has ended, so no baseline is set." }, 409);
+      const refusal = contextRefusal(row, details);
+      if (refusal) return json({ ok: false, ...refusal }, 422);
+      const found = await findPresaleBaseline(service, lead as Record<string, unknown>, row, Date.now());
+      if (!found) return json({ ok: false, error: "no_presale_baseline", detail: "No full baseline (20 questions, 3 runs, ChatGPT and Gemini) was measured before this client paid." }, 404);
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      if (found.concerns.length && reason.length < QUALITY_OVERRIDE_MIN_REASON) {
+        return json({ ok: false, error: "presale_reason_required", detail: `${found.concerns.length} of the 20 questions are about work they said to leave out. Write why you are keeping them.` }, 409);
+      }
+      const now = new Date().toISOString();
+      const mark = presaleMark(found.audit, found.concerns, "paul", now, reason || null);
+      const { data: updated, error } = await service.from("onboarding_responses").update(presaleApproval(row, found.audit, mark, user.id))
+        .eq("id", row.id).eq("status", "paid").or(EDITABLE_BASELINE_STATUS_FILTER).select("id, baseline_meta").maybeSingle();
+      if (error) throw error;
+      requireUpdatedRow(updated, "baseline_state_changed");
+      await recordLeadEvent(service, String(row.lead_id), "baseline_approved", { actor: user.id, source: "admin", body: "Baseline measured before they paid is now their baseline (no re-run)", data: { audit_id: found.audit.audit_id, measured_at: found.audit.measured_at, concerns: found.concerns.length, reason: reason || null } });
+      return json({ ok: true, baseline: { ...details, status: "approved", questions: found.audit.question_list, meta: (updated as { baseline_meta?: unknown }).baseline_meta, presale: details.presale ? { ...details.presale, state: "in_use" } : null } });
+    }
+    if (action === "measure_fresh") {
+      const prior = (row.baseline_meta && typeof row.baseline_meta === "object") ? row.baseline_meta as Record<string, unknown> : {};
+      const mark = presaleMarkOf(prior);
+      if (status !== "approved" || !mark) return json({ ok: false, error: "presale_not_in_use", detail: "The answers from before they paid are not in use, so there is nothing to change." }, 409);
+      const now = new Date().toISOString();
+      const { presale_baseline: _was, ...rest } = prior;
+      const meta = { ...rest, presale_declined: { at: now, by: user.id, audit: mark } };
+      const { data: updated, error } = await service.from("onboarding_responses").update({ baseline_meta: meta, updated_at: now })
+        .eq("id", row.id).eq("status", "paid").eq("baseline_status", "approved").select("id").maybeSingle();
+      if (error) throw error;
+      requireUpdatedRow(updated, "baseline_state_changed");
+      return json({ ok: true, baseline: { ...details, meta, presale: details.presale ? { ...details.presale, state: "declined" } : null } });
     }
     /* ══ RECOVERY (2026-10-04, fix/04 — Session C C-10 / C-11) ═════════════════════════════════════
        retry_missing  — re-ask ONLY the failed cells of the baseline (or the day-28 replay) inside its

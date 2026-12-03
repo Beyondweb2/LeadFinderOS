@@ -42,6 +42,8 @@ import { BASELINE_QUESTIONS, BASELINE_RUNS, FULL_MEASURE_QUESTIONS } from "../..
 import { auditTradeOf } from "../../../src/lib/leadTrade.ts";
 import { START_IN_PROGRESS_SKIP, canClaimStart, startClaimFilter } from "../../../src/lib/paidBaselineState.ts";
 import { findPaidBaseline, findAmbiguousMultiRun, FREE_CHECK_AUDIT_PURPOSE } from "../../../src/lib/auditKind.ts";
+import { presaleMarkOf } from "../../../src/lib/earlierAudits.ts";
+import { adoptPresaleBaseline } from "./presale-baseline.ts";
 import { type BaselineContract } from "../../../src/lib/baselineContract.ts";
 import { cellNamed, type NamedContext } from "../../../src/lib/namedSignal.ts";
 import { strictNamed, type BusinessIdentity } from "../../../src/lib/strictName.ts";
@@ -990,7 +992,7 @@ export async function startPaidBaseline(
   try {
     const { data: row, error: rErr } = await service
       .from("onboarding_responses")
-      .select("id, lead_id, confirmed_location, services, services_list, areas_list, baseline_status, baseline_questions, baseline_approved_at, updated_at")
+      .select("id, lead_id, confirmed_location, services, services_list, areas_list, baseline_status, baseline_questions, baseline_meta, baseline_approved_at, updated_at")
       .eq("id", onboardingId).maybeSingle();
     if (rErr) return { ok: false, error: `onboarding read failed: ${rErr.message}` };
     if (!row) return { ok: false, error: "onboarding row not found" };
@@ -1216,6 +1218,29 @@ export async function startPaidBaseline(
     if (!claimed) return { ok: true, skipped: START_IN_PROGRESS_SKIP };
     claimHeld = true;
 
+    /* ── ALREADY MEASURED BEFORE THEY PAID (Paul, 2026-12-03, presale-baseline.ts) ───────────────────
+       The approval is marked with a full 20 x 3 x both-engines audit run before the sale: its stored
+       answers are copied in and frozen by the normal path. ⛔ Every gate above still applied (Access Date,
+       refund, existing baseline, the claim). ⛔ A refusal releases the claim and is reported; it NEVER falls
+       through to a paid run Paul did not ask for. */
+    const presale = presaleMarkOf((row as { baseline_meta?: unknown }).baseline_meta);
+    if (presale) {
+      const adopted = await adoptPresaleBaseline(service, onboardingId, presale, {
+        version: 2, mainTown: locationText, areasRequested: rawAreas,
+        allocation: [{ town: locationText, questions: approvedQuestions.length, isMain: true }],
+        areasDropped: rawAreas, areasMeasuredInFullMeasure: rawAreas, ceiling: approvedQuestions.length,
+        createdAt: new Date().toISOString(), adoptedFrom: { audit_id: presale.audit_id, measured_at: presale.measured_at },
+      });
+      if (!adopted.ok) {
+        await releaseClaim();
+        return { ok: false, error: `the answers measured before they paid could not be used (${adopted.reason})` };
+      }
+      claimHeld = false;
+      console.log(`[baseline] onboarding ${onboardingId}: pre-sale audit ${presale.audit_id} adopted as baseline ${adopted.audit_id} — nothing asked`);
+      await advanceBaseline(service, adopted.audit_id, "presale");
+      return { ok: true, audit_id: adopted.audit_id };
+    }
+
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const res = await fetch(`${supabaseUrl}/functions/v1/create-ai-audit`, {
       method: "POST",
@@ -1371,6 +1396,9 @@ export async function ensureBaselinesForPaidOnboardings(service: Client, limit =
     .select("id, lead_id")
     .eq("status", "paid")
     .not("lead_id", "is", null)
+    /* ⛔ ONLY ROWS THAT CAN START (2026-12-03). This read the five OLDEST paid rows whatever their state, and the five oldest
+       have been finished since August, so no newer client was ever reached. startPaidBaseline refuses every other status anyway. */
+    .in("baseline_status", ["approved", "starting"])
     .order("updated_at", { ascending: true })
     .limit(limit);
   if (error) {

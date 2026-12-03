@@ -27,6 +27,8 @@ import { ClientSetupCard, type SetupHandoff } from '@/components/ClientSetupCard
 import { ClientIntakeCard, type IntakeViewData } from '@/components/ClientIntakeCard';
 import { DISCOVERY_PLAN_RUNS, DiscoverySection, HookAuditStep, nearDuplicateCount, RecommendationStep, useDiscoveryPoll } from '@/components/BaselineDiscovery';
 import { OfficialBaseline, qualityOverridesOf, unresolvedQuality } from '@/components/OfficialBaseline';
+import { PresaleBaselinePanel } from '@/components/PresaleBaselinePanel';
+import type { PresaleView } from '@/lib/earlierAudits';
 import { MeasurementHealthPanel } from '@/components/MeasurementHealthPanel';
 import { OpportunityBacklog, useOpportunities } from '@/components/OpportunityBacklog';
 import { MonthlyUpdatePanel } from '@/components/MonthlyUpdatePanel';
@@ -59,7 +61,9 @@ type Hub = { lead: AnyRecord; onboarding: AnyRecord | null; onboarding_unpaid?: 
   /** The official baseline's named count (paid-client-hub, the report's ruler): answers naming the business. */
   baseline_visibility?: { named: number; answered: number; expected: number } | null;
   /* Paid client auto-intake (2026-10-06): the consolidated profile + run state (ClientIntakeCard). */
-  intake?: IntakeViewData | null };
+  intake?: IntakeViewData | null;
+  /* The full baseline measured before they paid, while there is no paid one (src/lib/earlierAudits.ts). */
+  presale?: PresaleView | null };
 
 /* THE ONE HUB POLLER. (The Prepare Baseline dialog has its own read-only Discovery poller while a
    Discovery job runs — useDiscoveryPoll in BaselineDiscovery.tsx.) The hub re-reads itself on this interval only while the baseline is `starting`
@@ -120,7 +124,7 @@ function ClientDetailsDialog({ lead, onboarding }: { lead: AnyRecord; onboarding
     {f('Website route', onboarding?.website_route?.replaceAll('_', ' '))}{f('Domain', onboarding?.domain_status)}
     {simpleOnboardingLines(onboarding).map((l) => <div key={l.label}><dt className="text-xs text-muted-foreground">{l.label}</dt><dd className="break-words">{l.value}</dd></div>)}
     {f('Website manager / access', onboarding?.access_status)}{f('Baseline status', paidBaselineStatusLabel(onboarding?.baseline_status))}
-    {f('Baseline audit ID', lead.baseline_audit_id || onboarding?.audit_id)}{f('Remeasure date', lead.remeasure_due_date)}
+    {f('Baseline audit ID', lead.baseline_audit_id)}{f('Remeasure date', lead.remeasure_due_date)}
     {f('GBP consent / manager', [onboarding?.gbp_consent, onboarding?.gbp_manager_email].filter(Boolean).join(' · '))}{f('Project status', lead.project_status || lead.status)}
   </div>{notes.length > 0 && <div><p className="mb-1 text-xs text-muted-foreground">Saved notes / onboarding details</p><div className="space-y-2 rounded-md border p-3 text-sm">{notes.map((note, i) => <p key={i} className="whitespace-pre-wrap">{note}</p>)}</div></div>}<p className="text-xs text-muted-foreground">Read-only here. Existing lead and onboarding records remain the source of truth.</p></DialogContent></Dialog>;
 }
@@ -336,11 +340,12 @@ function BaselineSetupDialog({ leadId, open, onOpenChange, onChanged, auto = nul
         </div>
         {!started && <Button className="mt-3" size="sm" variant="outline" disabled={!!busy || !contextDirty} onClick={() => data && void act('save_context', 'save_context', contextOf(data))}><Save className="mr-1 h-4 w-4"/>Save client context</Button>}
       </CollapsibleBlock>
+      {data.presale && !started && <PresaleBaselinePanel leadId={leadId} view={data.presale} onChanged={() => { setReloadKey((k) => k + 1); return onChanged(); }}/>}
       <HookAuditStep data={data}/>
       <DiscoverySection data={data} questions={questions} busy={!!busy} frozen={frozen} onGenerate={() => void generateDiscovery()} onRun={runDiscovery} onAdd={addFromDiscovery}/>
       {!frozen && data.targeted && data.targeted.questions.length > 0 && <section className="rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/30">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p><b>{data.targeted.questions.length} targeted searches</b> were chosen from the Discovery before the sale{data.targeted.created_at ? ` (${new Date(data.targeted.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})` : ''}. Use them, and the paid baseline measures the same searches fresh.</p>
+          <p><b>{data.targeted.questions.length} targeted searches</b> were chosen from the Discovery before the sale{data.targeted.created_at ? ` (${new Date(data.targeted.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})` : ''}. Put them in the draft to change some, or to measure them all again.</p>
           <Button size="sm" disabled={!!busy} onClick={useTargeted}>Use the {data.targeted.questions.length} targeted searches</Button>
         </div>
       </section>}
@@ -874,6 +879,7 @@ export default function ClientHub() {
     </Stage>
     <Stage k="baseline" title="1. Official baseline" summary={paidBaselineStatusLabel(bs)}>
       <p className="flex items-center gap-2 font-medium">{paidBaselineStatusLabel(bs)}{(bs === 'starting' || bs === 'running') && <Spinner className="h-4 w-4"/>}</p>
+      {hub.presale && bs !== 'starting' && bs !== 'running' && bs !== 'complete' && <PresaleBaselinePanel leadId={lead.id} view={hub.presale} onChanged={refresh}/>}
       {(bs === 'needs_questions' || bs === 'needs_approval' || bs === 'failed') && <ReadinessList lead={lead} onboarding={onboarding} onFix={() => setOnboardingOpen(true)}/>}
       {(bs === 'needs_questions' || bs === 'needs_approval' || bs === 'approved' || bs === 'failed') && <Button disabled={!onboarding} title={onboarding ? undefined : 'Complete onboarding first — the baseline is built from it.'} onClick={() => setBaselineOpen(true)}><RefreshCw className="mr-1 h-4 w-4"/>{setupLabel}</Button>}
       {bs === 'starting' && <p className="text-muted-foreground">The server is creating the persisted queue for the approved set × {BASELINE_RUNS} runs. This page refreshes itself.</p>}
