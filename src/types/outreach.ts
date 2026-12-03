@@ -226,6 +226,8 @@ export interface OutreachLead {
    *  drains oldest-first. Cleared on send or when de-queued. Separate from queued_at / status. */
   contact_followup_queued_at?: string | null;
   whatsapp_message_id?: string | null;
+  /** The how it works video went to this lead (video_how_it_works). Admin list only; not in the sales view. */
+  video_sent_at?: string | null;
   whatsapp_delivery_status?: string | null; // 'simulated' | 'sent' | 'no_whatsapp' | 'failed_temporary' | 'failed'
   whatsapp_attempts?: number | null;
   outreach_attempts?: number;
@@ -575,6 +577,8 @@ export const WHATSAPP_TEMPLATES: { value: string; label: string }[] = [
   { value: 'polite_hook2', label: 'Polite hook 2 — "Ah nice, I’m actually a web dev myself…"' },
   /* polite_hook3 (Paul, 2026-11-23) — follow-up with a tracked leadfinderos.com link; LeadFinderOS-style campaigns only. */
   { value: 'polite_hook3', label: 'Polite hook 3 — "Ah nice, this might actually be useful to you then.." (tracked link)' },
+  /* video_how_it_works (Paul, 2026-12-03, src/lib/videoHowItWorks.ts) — LeadFinderOS campaigns, outside their 24 hours, once per lead. */
+  { value: 'video_how_it_works', label: 'How it works video — "Hi, Paul again… 50 second video"' },
   /* gone_cold (Paul, 2026-11-21) — to a lead we messaged who has not replied. Manual, one lead at a time (src/lib/goneCold.ts). */
   { value: 'gone_cold', label: 'Gone cold — "Hey, did you get my last message?"' },
   /* The research templates (Paul, 2026-11-25, src/lib/researchTemplates.ts). Not approved at Meta yet: inside the 24 hours only. */

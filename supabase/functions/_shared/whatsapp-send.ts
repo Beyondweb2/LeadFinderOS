@@ -10,6 +10,7 @@ import { displayBusinessName, nameStyleFor } from "../../../src/lib/displayName.
 import { AI_SITE_FINDINGS_V2, AI_SITE_FINDINGS_V2_APPROVED } from "../../../src/lib/siteFindings.ts";
 import { STALE_OFFER_TEMPLATES } from "../../../src/lib/findableOffer.ts";
 import { GONE_COLD_APPROVED, GONE_COLD_TEMPLATE, goneColdBody } from "../../../src/lib/goneCold.ts";
+import { VIDEO_HOW_IT_WORKS_URL, videoHowItWorksBody } from "../../../src/lib/videoHowItWorks.ts";
 import { AI_ENGINE_WORDS, aiCheckQuestionBody, aiAnswerNamedBody, aiAnswerNotNamedBody, webdevTownReadyBody, webdevWhichTownBody } from "../../../src/lib/researchTemplates.ts";
 import { isOnboardingFormUrl, isSignupTemplateLinkUrl, onboardingTemplateBody, signupLinkTemplateBody } from "../../../src/lib/whatsappLinkTemplates.ts";
 import { isWelcomePackUrl, WELCOME_PACK_TEMPLATE_BODY } from "../../../src/lib/welcomePackWhatsApp.ts";
@@ -147,6 +148,9 @@ export const WA_TEMPLATES: Record<string, { lang: string; vars: TemplateVar[]; h
   /* polite_hook3 — Paul, 2026-11-23 (src/lib/webdevReport.ts). English, Marketing, ZERO variables (plain link in Meta's body); the free-text
      version carries the lead's tracked link. Treated as approved: NO Meta status gate. MIRRORS the queue. */
   polite_hook3: { lang: "en", vars: [] },
+  /* video_how_it_works — Paul, 2026-12-03 (src/lib/videoHowItWorks.ts). English, Marketing, ZERO variables, its OWN video header, fixed
+     buttons. Meta's LIVE status must be APPROVED at both senders (_shared/video-how-it-works.ts). MIRRORS the queue. */
+  video_how_it_works: { lang: "en", vars: [], headerVideoUrl: VIDEO_HOW_IT_WORKS_URL },
   /* gone_cold — Paul, 2026-11-21 (src/lib/goneCold.ts). English, Marketing, ZERO variables. MANUAL ONLY, only to a lead we messaged
      who has not replied; Meta's LIVE status must say APPROVED (send-whatsapp-message). MIRRORS the queue, which refuses it. */
   gone_cold: { lang: "en", vars: [] },
@@ -878,6 +882,7 @@ export const WA_TEMPLATE_BODIES: Record<string, (businessName: string, claimUrl:
   webdev_example: () => webdevExampleBody(),
   polite_hook: () => politeHookBody(),
   polite_hook2: () => politeHook2Body(),
+  video_how_it_works: () => videoHowItWorksBody(),
   polite_hook3: () => politeHook3Body(),
   gone_cold: () => goneColdBody(),
   webdev_which_town: () => webdevWhichTownBody(),

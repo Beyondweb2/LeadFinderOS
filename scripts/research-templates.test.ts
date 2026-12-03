@@ -81,7 +81,7 @@ ok(noText.as === 'refuse', 'window open but no free-text version → refused, ne
 ok(inWindowShape({ origin: 'inbox', windowOpen: false, allowClosedText: false, typed: false, version }).as === 'template', 'without windowOnly the old rule is unchanged');
 const swm = read('supabase/functions/send-whatsapp-message/index.ts');
 ok(/windowOnly: windowOnlyTemplate\(templateName\) \? \{ reason: WAITING_META_REASON \} : null/.test(swm), 'the sender passes the switch to the one shape rule');
-ok(/const BUILD_ID = "2026-11-25a-research-templates"/.test(swm), 'BUILD_ID bumped');
+ok((/const BUILD_ID = "(\d{4}-\d{2}-\d{2}[a-z])-/.exec(swm)?.[1] ?? '') >= '2026-11-25a', 'BUILD_ID bumped');
 
 console.log('── manual only ──');
 for (const t of RESEARCH_TEMPLATES) {
@@ -89,8 +89,8 @@ for (const t of RESEARCH_TEMPLATES) {
   const bulk = planBulkSend([{ key: 'k', label: 'ZZ QA', leadId: 'l1', phone: '+447700900000' }], t, { auditByLeadId: {} });
   ok(bulk.send.length === 0, `${t}: Inbox bulk send skips it`);
 }
-/* The live sales_queue_opener is the newest migration that redefines it (20261227090000_polite_hook3.sql). */
-const queueFn = read('supabase/migrations/20261227090000_polite_hook3.sql');
+/* The live sales_queue_opener is the newest migration that redefines it (20261231090000_video_how_it_works.sql). */
+const queueFn = read('supabase/migrations/20261231090000_video_how_it_works.sql');
 for (const t of RESEARCH_TEMPLATES) ok(!queueFn.includes(`'${t}'`), `${t}: in no queue (sales_queue_opener) list`);
 
 console.log('── audience ──');

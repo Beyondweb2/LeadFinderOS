@@ -59,7 +59,7 @@ export function smsRowToInboxMessage(r: SmsMessageRow) {
 
 /* ── which WhatsApp templates a text can carry ──────────────────────────────────────────────────────────────────────────────── */
 /** Templates registered at Meta with a VIDEO header: the picture is the template; a text cannot carry it. */
-const VIDEO_TEMPLATES: ReadonlySet<string> = new Set(['video_template', 'competitor_hook']);
+const VIDEO_TEMPLATES: ReadonlySet<string> = new Set(['video_template', 'competitor_hook', 'video_how_it_works']);
 
 export type SmsTemplateAvailability = { ok: true } | { ok: false; reason: string };
 

@@ -42,6 +42,8 @@ export const OUTREACH_LIST_COLUMNS = [
   // (leadState.openerReallySent) and the number is WhatsApp verified (whatsAppCapability). Not in the
   // sales view — a salesperson's rows fall back to the status / delivery status, never a guess.
   'whatsapp_ever_delivered',
+  // 2026-12-03: the how it works video went to this lead (the "Video sent" tag). Not in the sales view.
+  'video_sent_at',
   // 2026-10-09: the SMS lane marker + SMS state — the Queued / SMS Failed / No SMS pills (src/lib/smsStatus.ts). Also in the sales view
   // (migration 20261019110000), so both roles draw the same pill.
   'sms_queued_at', 'sms_delivery_status',

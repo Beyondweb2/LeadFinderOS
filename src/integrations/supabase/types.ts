@@ -1274,6 +1274,7 @@ export type Database = {
           whatsapp_attempts: number
           whatsapp_checked_at: string | null
           whatsapp_delivery_status: string | null
+          video_sent_at: string | null
           whatsapp_ever_delivered: boolean
           whatsapp_message_id: string | null
           whatsapp_sent_at: string | null
@@ -1357,6 +1358,7 @@ export type Database = {
           whatsapp_attempts?: number
           whatsapp_checked_at?: string | null
           whatsapp_delivery_status?: string | null
+          video_sent_at?: string | null
           whatsapp_ever_delivered?: boolean
           whatsapp_message_id?: string | null
           whatsapp_sent_at?: string | null
@@ -1440,6 +1442,7 @@ export type Database = {
           whatsapp_attempts?: number
           whatsapp_checked_at?: string | null
           whatsapp_delivery_status?: string | null
+          video_sent_at?: string | null
           whatsapp_ever_delivered?: boolean
           whatsapp_message_id?: string | null
           whatsapp_sent_at?: string | null

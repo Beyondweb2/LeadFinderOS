@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-03-video-how-it-works', date: '2026-12-03', title: 'New WhatsApp template: the 50 second "how it works" video', audience: 'all',
+    body: 'You can send the how it works video on WhatsApp from the Inbox or from Outreach, to one lead or a selected list. It only goes to leads in a LeadFinderOS campaign who already had a message from us and have not written in the last 24 hours. It goes once per lead, at the normal queue pace.',
+    report: {
+      added: ['"How it works video" in the WhatsApp template lists, with Meta’s approval shown beside it. It can’t be sent unless Meta says approved, and that is checked every 15 minutes.', 'A "Video sent" tag on the lead.', 'If they tap "Not for me", the lead becomes Not interested and goes on Do Not Contact by itself.'],
+      changed: [],
+      removed: [],
+      effect: 'A follow-up for web designers who went quiet. Nobody gets it twice, and a "Not for me" stops everything we send them.',
+    } },
   { id: '2026-12-02-paid-client-plan-name', date: '2026-12-02', title: 'Paid clients: the plan they signed, the real next payment, who setup waits on', audience: 'admin',
     body: 'A client on the new plans now shows the plan they signed, for example "Findable Essential, 12 months", on the client page and in the new-client email. It used to say "Findable Build", which is only the old plan’s name. Until the first monthly payment is set, the page says it is not scheduled yet and that it starts after the refund window, instead of showing the payment day as the next charge. The setup label now says who the missing items are waiting on (for example WAITING FOR CLIENT when only their Google Business Profile access is missing). Your first-contact step still shows as the next step.',
     report: {

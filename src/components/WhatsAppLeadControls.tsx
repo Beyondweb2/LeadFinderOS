@@ -19,6 +19,8 @@ import { queueDropWords, REPORT_OFFER_TEMPLATE } from '@/lib/reportOfferTemplate
 import { checkReportOffer } from '@/lib/reportOfferCheck';
 import { useAuth } from '@/hooks/useAuth';
 import { getTemplateSendability } from '@/lib/whatsappTemplates';
+import { VIDEO_HOW_IT_WORKS } from '@/lib/videoHowItWorks';
+import { useVideoTemplateStatus } from '@/hooks/useVideoTemplateStatus';
 import { useLeadPermissions } from '@/hooks/useLeadPermissions';
 import { salesQueueOpener } from '@/lib/leadRpc';
 import { CALL_CAMPAIGN_EXPLAINER, callCampaignLeads, callCampaignQuestion } from '@/lib/callCampaignGuard';
@@ -95,6 +97,7 @@ export function WhatsAppLeadControls({
      allowlist counts: a lead can be carrying a value from a removed or renamed template, and
      inheriting that silently is the same problem as substituting one. Removing from the queue is
      always allowed — being unable to cancel because of a bad template would be worse. */
+  useVideoTemplateStatus(); // video_how_it_works: Meta's live answer feeds getTemplateSendability
   /* Both openers are ordinary choices (src/lib/openerVariant.ts): only Meta approval can refuse one. */
   const approval = template ? getTemplateSendability(template, { shareToken: null }, {}) : { ok: true as const };
   const templateChosen = !!template && options.some((t) => t.value === template) && approval.ok;
@@ -249,7 +252,7 @@ export function WhatsAppLeadControls({
             <SelectContent>
               {options.map((t) => {
                 const o = getTemplateSendability(t.value, { shareToken: null }, {});
-                return <SelectItem key={t.value} value={t.value} disabled={(isInitialOpener(t.value) && !o.ok) || STALE_OFFER_TEMPLATES.has(t.value)}>{t.label}{isInitialOpener(t.value) && !o.ok ? ` — ${o.reason}` : ''}</SelectItem>;
+                return <SelectItem key={t.value} value={t.value} disabled={((isInitialOpener(t.value) || t.value === VIDEO_HOW_IT_WORKS) && !o.ok) || STALE_OFFER_TEMPLATES.has(t.value)}>{t.label}{(isInitialOpener(t.value) || t.value === VIDEO_HOW_IT_WORKS) && !o.ok ? ` — ${o.reason}` : ''}</SelectItem>;
               })}
             </SelectContent>
           </Select>
@@ -263,7 +266,7 @@ export function WhatsAppLeadControls({
             size="sm"
             variant={queued ? 'outline' : 'default'}
             className="mt-2.5 h-8 w-full gap-1.5 text-xs"
-            onClick={salesPath ? salesQueue : toggleQueue}
+            onClick={salesPath || (!queued && template === VIDEO_HOW_IT_WORKS) ? salesQueue : toggleQueue}
             disabled={busy || (!queued && !templateChosen)}
             title={!queued && !templateChosen ? 'Choose a template first' : undefined}
           >

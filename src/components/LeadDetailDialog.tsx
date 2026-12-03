@@ -49,6 +49,7 @@ import { CONTACT_METHOD_OPTIONS, REP_CONTACT_METHOD_OPTIONS } from '@/types/outr
 import { pipelineStatusLabel } from '@/components/PipelineStatusBadge';
 import { PipelineStatusSelect } from '@/components/PipelineStatusSelect';
 import { headerStateShown, markPaidIsMain } from '@/lib/workspaceHeader';
+import { VideoSentTag } from '@/components/VideoSentTag';
 import { WhatsAppLeadControls } from '@/components/WhatsAppLeadControls';
 import { NextActionPill } from '@/components/NextActionPill';
 import { LeadStateStrip } from '@/components/LeadStateStrip';
@@ -531,6 +532,7 @@ function LeadDetailBody({
               <>
                 <span className="line-clamp-2 break-words sm:truncate">{lead.business_name}</span>
                 {!isDemoLead(lead.id) && <TouchedBeforeTag leadId={lead.id} />}
+                <VideoSentTag at={lead.video_sent_at} />
                 {!isDemoLead(lead.id) && <StarToggle leadId={lead.id} on={!!lead.is_potential_work} canWriteRow={perms.editLeadRecord} />}
                 {perms.editLeadRecord && <button onClick={() => { openEdit('name', lead.business_name); setEditedName(lead.business_name); setEditingName(true); }} className="h-5 w-5 flex items-center justify-center text-muted-foreground/40 hover:text-foreground rounded transition-colors shrink-0" title="Edit name">
                   <Pencil className="h-3.5 w-3.5" />

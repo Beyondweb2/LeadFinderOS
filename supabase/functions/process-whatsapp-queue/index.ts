@@ -62,6 +62,8 @@ import { raiseOperatorAlert } from "../_shared/audit-alerts.ts";
 import { bellOnly } from "../_shared/operator-bell.ts";
 import { operatorAppUrl } from "../../../src/config/operatorApp.ts";
 import { templateAvailability } from "../_shared/template-status.ts";
+import { videoCheck, videoClaim, videoRelease } from "../_shared/video-how-it-works.ts";
+import { NEVER_AUTO_REASON, NEVER_AUTO_TEMPLATES, VIDEO_HOW_IT_WORKS } from "../../../src/lib/videoHowItWorks.ts";
 import { TEMPLATE_UNAVAILABLE_CODES } from "../../../src/lib/whatsappLinkTemplates.ts";
 import { HOOK_INCOMPLETE_REASON, HOOK_NO_GAP_REASON } from "../_shared/audit-reply.ts";
 import { META_ERROR_MEANINGS, maskSecrets, metaErrorPartsFromResponse, partsFromStoredError, type SendErrorParts } from "../../../src/lib/sendErrorMeaning.ts";
@@ -331,6 +333,8 @@ const TEMPLATES: Record<string, { lang: string; vars: TemplateVar[] }> = {
   polite_hook2: { lang: "en", vars: [] },
   /* polite_hook3 (2026-11-23) — ZERO variables; free text carries the lead's tracked link. No Meta gate (treated as approved). MIRRORS whatsapp-send.ts. */
   polite_hook3: { lang: "en", vars: [] },
+  /* video_how_it_works (2026-12-03) — ZERO variables; its video header comes from the registry. MIRRORS whatsapp-send.ts. */
+  video_how_it_works: { lang: "en", vars: [] },
   /* gone_cold (2026-11-21) — ZERO variables. MIRRORS whatsapp-send.ts. ⛔ MANUAL ONLY: this queue refuses it (MANUAL_ONLY_TEMPLATES). */
   gone_cold: { lang: "en", vars: [] },
   /* The research templates (2026-11-25, src/lib/researchTemplates.ts). MIRRORS whatsapp-send.ts. ⛔ MANUAL ONLY: this queue refuses them. */
@@ -1301,6 +1305,7 @@ Deno.serve(async (req) => {
       const next: string | null = raw ? raw : null;
       if (next && !WA_TEMPLATES[next]) return json({ ok: false, error: "unknown_template" }, 400);
       if (next && MANUAL_ONLY_TEMPLATES.has(next)) return json({ ok: false, error: "manual_only", detail: MANUAL_ONLY_REASON }, 400);
+      if (next && NEVER_AUTO_TEMPLATES.has(next)) return json({ ok: false, error: "never_auto", detail: NEVER_AUTO_REASON }, 400);
       /* ⛔ REGISTERED IS NOT SENDABLE. An auto-send template fires on its own for every qualifying
          lead, so storing one Meta has not approved would turn one click into a stream of failed sends
          to real prospects. claimTemplatePayload would hold each of them anyway; refusing it HERE means
@@ -1320,6 +1325,7 @@ Deno.serve(async (req) => {
       const next: string | null = raw ? raw : null;
       if (next && !WA_TEMPLATES[next]) return json({ ok: false, error: "unknown_template" }, 400);
       if (next && MANUAL_ONLY_TEMPLATES.has(next)) return json({ ok: false, error: "manual_only", detail: MANUAL_ONLY_REASON }, 400);
+      if (next && NEVER_AUTO_TEMPLATES.has(next)) return json({ ok: false, error: "never_auto", detail: NEVER_AUTO_REASON }, 400);
       // ⛔ Same rule as the completion template above — registered is not sendable.
       if (next && templateAwaitingApproval(next)) return json({ ok: false, error: "template_not_approved", detail: `${next} is waiting on Meta approval` }, 400);
       const { error: sErr } = await service.from("whatsapp_outreach_state")
@@ -1735,6 +1741,7 @@ Deno.serve(async (req) => {
           const tmpl = WA_TEMPLATES[templateName];
           if (!tmpl) { await finish("flagged_error", `unknown_template:${templateName}`); results[row.lead_id] = "flagged_error"; continue; }
           /* ⛔ gone_cold (src/lib/goneCold.ts) is manual only — never sent from this lane. */
+          if (NEVER_AUTO_TEMPLATES.has(templateName)) { await finish("flagged_error", `never_auto:${templateName}`); results[row.lead_id] = "flagged_error"; continue; }
           if (MANUAL_ONLY_TEMPLATES.has(templateName)) { await finish("flagged_error", `manual_only:${templateName}`); results[row.lead_id] = "flagged_error"; continue; }
           let payload: Record<string, unknown>;
           let renderedBody: string;
@@ -2875,6 +2882,21 @@ Deno.serve(async (req) => {
       return json({ ok: true, skipped: "suppressed", lead_id: lead.id, business: lead.business_name, ...statusPayload });
     }
 
+    /* ⛔ video_how_it_works (2026-12-03, src/lib/videoHowItWorks.ts): Meta APPROVED now, a LeadFinderOS lead, outside their 24 hours, never
+       twice. A refusal takes the lead out of the queue as it was, with the reason. Something that could not be READ (Meta, the history)
+       says nothing about the lead: it goes to the back of the queue, so it never holds up the others, and is tried again. */
+    if (templateName === VIDEO_HOW_IT_WORKS) {
+      const vc = await videoCheck(service, { leadId: lead.id as string, to: toNumber, email: (lead.email as string | null) ?? null });
+      if (vc.refusal) {
+        await service.from("outreach_leads").update(vc.refusal.retry
+          ? { queued_at: new Date().toISOString() }
+          : { status: statusBeforeQueue(lead.previous_status as string | null), whatsapp_delivery_status: vc.refusal.code, contact_method: null, queued_at: null, previous_status: null },
+        ).eq("id", lead.id).eq("status", "queued");
+        return json({ ok: true, skipped: vc.refusal.code, reason: vc.refusal.reason, lead_id: lead.id, business: lead.business_name, ...statusPayload }, 200);
+      }
+      if (vc.language) lang = vc.language;
+    }
+
     /* ⛔ THE PHONE-HISTORY SEATBELT — built 2026-08-18 after 25 duplicate openers went out
        (15–17 Aug). The add path created second lead rows for phones already in the CRM (its dedupe
        raced an in-memory cache), and every per-LEAD guard here correctly saw a fresh lead. This
@@ -3115,6 +3137,14 @@ Deno.serve(async (req) => {
     if (sendLive && !qaDrill && !(await claimColdSlot(service))) {
       return json({ ok: true, skipped: "cold_gap", lead_id: lead.id, ...statusPayload });
     }
+    /* The video goes once: one conditional write on the lead, right before Meta is called. Lost = it already went. */
+    if (sendLive && templateName === VIDEO_HOW_IT_WORKS && !(await videoClaim(service, lead.id as string))) {
+      await service.from("outreach_leads").update({
+        status: statusBeforeQueue(lead.previous_status as string | null),
+        whatsapp_delivery_status: "template_already_sent", contact_method: null, queued_at: null, previous_status: null,
+      }).eq("id", lead.id).eq("status", "queued");
+      return json({ ok: true, skipped: "template_already_sent", lead_id: lead.id, business: lead.business_name, ...statusPayload }, 200);
+    }
 
     if (sendLive) {
       try {
@@ -3167,6 +3197,7 @@ Deno.serve(async (req) => {
       console.log(`WOULD SEND: template ${templateName} to ${toNumber} for ${lead.business_name} (claim ${claimUrl})`);
     }
 
+    if (sendLive && templateName === VIDEO_HOW_IT_WORKS && outcome !== "sent") await videoRelease(service, lead.id as string, sendParts);
     const nowIso = new Date().toISOString();
     const attempts = ((lead.whatsapp_attempts as number) ?? 0) + 1;
 
@@ -3259,7 +3290,7 @@ Deno.serve(async (req) => {
           whatsapp_attempts: attempts, contact_method: null, queued_at: null, previous_status: null,
           ...leadErrorCols,
         }).eq("id", lead.id);
-        if (META_STATUS_GATED.has(templateName)) await templateAvailability(service, templateName, { force: true });
+        if (META_STATUS_GATED.has(templateName) || templateName === VIDEO_HOW_IT_WORKS) await templateAvailability(service, templateName, { force: true });
       } else if (sendKind === "danger") {
         /* ⛔ 2026-11-26 (src/lib/queuePauseRules.ts): a problem with OUR account (danger), says nothing about this lead. It goes back in the queue WITHOUT using one of its
            attempts and is sent once the queue is running again (the next tick pauses the queue). A temporary error (timeout, rate

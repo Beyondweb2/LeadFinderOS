@@ -143,6 +143,8 @@ const EXPECTED_CONTINUATIONS = [
   "polite_hook2",
   /* Paul, 2026-11-23: polite_hook3, the same follow-up with a tracked link in its free-text version. */
   "polite_hook3",
+  /* Paul, 2026-12-03: video_how_it_works, a paced follow-up (src/lib/videoHowItWorks.ts). */
+  "video_how_it_works",
   /* Paul, 2026-11-21: gone_cold, manual only (src/lib/goneCold.ts). */
   "gone_cold",
   /* Paul, 2026-11-25: the research templates, follow-ups only (src/lib/researchTemplates.ts). */

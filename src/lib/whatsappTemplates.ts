@@ -14,6 +14,7 @@ import { STALE_OFFER_TEMPLATES } from './findableOffer.ts';
 import { isInitialOpener, openerApproved } from './openerVariant.ts';
 import { isColdOutreachTemplate } from './coldOutreach.ts';
 import { GONE_COLD_APPROVED, GONE_COLD_TEMPLATE, GONE_COLD_WAITING_REASON, MANUAL_ONLY_REASON } from './goneCold.ts';
+import { VIDEO_HOW_IT_WORKS, videoStatusNote, videoStatusNow } from './videoHowItWorks.ts';
 import { audienceRefusal, RESEARCH_TEMPLATES, webdevQuestionRefusal } from './researchTemplates.ts';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -111,6 +112,8 @@ export const WA_TEMPLATE_REQS: Record<string, TemplateReq> = {
   polite_hook:            { needsUrl: false, needsAudit: false, group: 'followup' },
   polite_hook2:           { needsUrl: false, needsAudit: false, group: 'followup' },
   polite_hook3:           { needsUrl: false, needsAudit: false, group: 'followup' },
+  /* video_how_it_works (2026-12-03) - the 50 second video, NO variables; Meta's live status is its gate in getTemplateSendability. */
+  video_how_it_works:     { needsUrl: false, needsAudit: false, group: 'followup' },
   /* gone_cold (2026-11-21) - "did you get my last message?", NO variables; its own gate is in getTemplateSendability (goneCold.ts). */
   gone_cold:              { needsUrl: false, needsAudit: false, group: 'followup' },
   /* The research templates (2026-11-25, researchTemplates.ts). The ChatGPT ones need the lead's audit; the sender checks the rest. */
@@ -230,6 +233,8 @@ export interface SendabilityAudit {
    *  templates are then refused (manual only); for initial_question it means "no campaign rule to apply". */
   campaign?: { report_style?: string | null; webdev_question?: string | null } | null;
   oneLead?: boolean;
+  /** video_how_it_works on a one-lead screen: why THIS lead can't have it, or null. Absent = the server decides per lead. */
+  videoRefusal?: string | null;
 }
 
 export interface Sendability {
@@ -270,6 +275,13 @@ export function getTemplateSendability(
   }
   /* The registered body quotes the retired £29.99 monthly and "Stop any time" (2026-09-23) — blocked
      until a corrected version is approved at Meta. Same set the server refuses on. */
+  /* ⛔ video_how_it_works: Meta's live status first (useVideoTemplateStatus). Not read yet = blocked. Both senders ask Meta again. */
+  if (template === VIDEO_HOW_IT_WORKS) {
+    const note = videoStatusNote(videoStatusNow());
+    if (!note.approved) return { ok: false, reason: note.reason ?? note.label };
+    if (audit?.videoRefusal) return { ok: false, reason: audit.videoRefusal };
+    return { ok: true };
+  }
   /* ⛔ gone_cold (2026-11-21, src/lib/goneCold.ts): Meta's approval first, then the thread verdict only a one-lead screen can
      give. No verdict = not offered (bulk, queue, any screen without the conversation) — manual, one lead at a time. */
   if (template === GONE_COLD_TEMPLATE) {

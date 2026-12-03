@@ -71,6 +71,7 @@
     "instantly_lead_id",
     "previous_status",
     "whatsapp_ever_delivered",
+    "video_sent_at",
     "sms_queued_at",
     "sms_sent_at",
     "sms_message_sid",

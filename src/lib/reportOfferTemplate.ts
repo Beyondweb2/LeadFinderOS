@@ -16,6 +16,7 @@
    ⚠️ A WARNING, NOT A BLOCK, when the lead is not in Malaysia / Singapore / the UK, or its trade is not a language
       school — the body says "the best English language school in {{2}}".
    Pure. Edge-reachable: relative imports only. */
+import { videoDropWords } from './videoHowItWorks.ts';
 import type { Market } from './outreachMarkets.ts';
 
 export const REPORT_OFFER_TEMPLATE = 'ai_visibility_report_offer';
@@ -132,6 +133,8 @@ const META_STATUS_WORDS: Record<string, string> = {
 /** A plain sentence for a queue drop token this change writes, or null for any other token. Nothing is retried. */
 export function queueDropWords(token: string | null | undefined): string | null {
   const t = String(token ?? '');
+  const video = videoDropWords(t);
+  if (video) return video;
   if (t.startsWith('report_offer_')) {
     const r = t.slice('report_offer_'.length) as ReportOfferRefusal;
     return REPORT_OFFER_REFUSAL_WORDS[r] ? `Report offer not sent: ${REPORT_OFFER_REFUSAL_WORDS[r]}.` : null;

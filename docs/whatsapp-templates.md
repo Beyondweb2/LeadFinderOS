@@ -888,3 +888,22 @@ Rules and wording in `src/lib/researchTemplates.ts`. Nothing old removed. Test: 
   the Inbox refuses free text with a `{{marker}}` left, so the numbers are always typed in) and "Opt-out goodbye" (`OPT_OUT_GOODBYE`),
   also offered by the stop panel ("Put goodbye in box"). A free-text reply to their own message is never refused for an opt-out; the
   opt-out itself is recorded as before (a stop opts out at once / Mark opted out).
+
+## video_how_it_works — the 50 second video (2026-12-03, Paul, feature/video-template)
+
+Rules and wording: `src/lib/videoHowItWorks.ts`; server half `_shared/video-how-it-works.ts`; migration `20261231090000_video_how_it_works.sql`.
+Test: `scripts/video-how-it-works.test.ts`. Meta: business 1693100295675184 (the Move37 account V1 sends from), asset 1186312673578697,
+English, Marketing, no variables, video header, buttons "Not for me" (quick reply) and "Try it free" (fixed URL). Approved by Meta 2026-12-03.
+- **V1 sends WhatsApp straight through Meta's Cloud API** (Twilio is SMS and voice only), so the Meta template is used as it is.
+- **The video** is `public/media/leadfinderos-how-it-works.mp4`, served at `https://app.leadfinderos.com/media/leadfinderos-how-it-works.mp4`.
+  ⛔ Never delete or rename it: Meta fetches it at every send. A missing file there returns the app's HTML with a 200.
+- **Approval:** only Meta's live APPROVED sends (pending, rejected, paused, not found and unreadable all refuse). `whatsapp-number-health`
+  re-reads it every 15 minutes into `whatsapp_template_status`; screens read RPC `video_template_status`; both senders ask Meta themselves.
+- **Who:** LeadFinderOS-style campaign leads only, already messaged before, outside their 24 hours, not a client, not opted out. Never an
+  automatic reply. No override.
+- **Never twice:** `outreach_leads.video_sent_at`, claimed by one conditional write right before Meta is called, plus the number's history.
+  Meta refused it → given back. A network error → kept (Meta may have taken it). Failed delivery later → cleared by trigger.
+- **Pacing:** `PACED_FOLLOWUPS` — the Outreach queue, the Inbox, its later-queue and a bulk Inbox send all take the one cold slot.
+- **"Not for me"** is handled in the DATABASE (`trg_zz_video_not_for_me`, `trg_outreach_leads_hold_not_for_me`) because the live webhook is held:
+  Not interested + `contact_suppressions` reason `opted_out`, source `whatsapp_not_for_me`, only for a number that got the video. A later,
+  different message may move the status to Replied so it is seen; Do Not Contact stays.
