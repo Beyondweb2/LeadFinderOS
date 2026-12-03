@@ -105,7 +105,7 @@ const FOUNDER_PRICES_HISTORICAL_GBP = [19.99, 49.99];
 const PAYING_FLOOR_GBP = Math.min(FOUNDER_PRICE_GBP, ...FOUNDER_PRICES_HISTORICAL_GBP);
 /* ⛔ A CANCELLED CUSTOMER IS NOT A PAYING CUSTOMER. `paid = amount_paid > 0` is a single scalar and
    cannot express "bought once, hosting since cancelled" - CLAUDE.md §11 flagged this before any
-   subscription existed and the £9.99/mo hosting makes it real. These are the two Stripe statuses
+   subscription existed and the monthly hosting makes it real. These are the two Stripe statuses
    that mean the money has actually stopped, as opposed to `past_due`, where Smart Retries is still
    trying and the customer has a card problem rather than having left.
    ⚠️ ABSENT IS NOT CANCELLED. A one-off customer has no subscription and no status at all, and must

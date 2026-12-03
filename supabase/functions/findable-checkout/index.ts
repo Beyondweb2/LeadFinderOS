@@ -23,9 +23,8 @@ import { DOMAIN_ROW_COLUMNS, domainAuthority, domainInputFromRow, type DomainRow
 // called by the public findable-site with the anon apikey — the visitor has no app account).
 //
 // ONE plan: the four-week cycle, ONE-OFF at FINDABLE_SETUP_PRICE_GBP (findableOffer.ts), with a
-// refund if the measured number has not gone up. mode=payment — UNLESS the customer asked us to
-// build their site, which adds the £9.99/month hosting line and makes it mode=subscription. Either
-// way this is deliberately NOT the barber subscription function (that one needs an operator JWT,
+// refund if the measured number has not gone up. ALWAYS mode=payment: hosting (£29.99/month, optional,
+// after the plan ends) is never charged here. This is deliberately NOT the barber subscription function (that one needs an operator JWT,
 // bills the dead barber product monthly and redirects to /barber).
 //
 // ⚠️ THIS HEADER WAS THREE THINGS WRONG AT ONCE UNTIL 2026-09-12, which is worth recording because
@@ -438,7 +437,7 @@ Deno.serve(async (req) => {
     /* ⛔ THE MODE IS DECIDED BY THE ADD-ON, AND `payment` CANNOT CARRY A RECURRING PRICE - that is
        the whole reason this is not just an extra line item. In `subscription` mode Stripe bills the
        one-time lines on the FIRST INVOICE alongside the first month, so the customer enters a card
-       once and pays £109.97 today, then £9.99 a month.
+       once. (HISTORY: the hosting line was £9.99 then; hosting is £29.99 now and never on this session.)
        ⚠️ Subscription mode always creates a Stripe CUSTOMER; payment mode may not. That id is new
        durable state and the webhook stores it - without it we could never cancel or answer "is this
        customer still paying". */
