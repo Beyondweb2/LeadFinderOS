@@ -75,6 +75,7 @@ ok("waiting for the Access Date is said in words", /Access Date/.test(describeSt
 const shared = read("supabase/functions/_shared/presale-baseline.ts");
 ok("nothing here asks an engine, messages a client or touches Stripe", !/fetch\(|create-ai-audit|sendEmail|stripe/i.test(shared));
 ok("automatic only when nothing is flagged, and never over drafted questions", shared.includes("if (!found || found.concerns.length) continue;") && shared.includes("o.baseline_questions.length)"));
+ok("a fresh set approved afterwards: the old answers are history, not offered", shared.includes('const declined = !mark && (str(onboarding.baseline_status) === "approved"'));
 const fn = read("supabase/functions/paid-baseline/index.ts");
 ok("a prospect report is never read as the baseline", !/baseline_audit_id \?\? \(typeof row\.audit_id/.test(fn) && !/baseline_audit_id \|\| onboarding\?\.audit_id/.test(read("src/pages/ClientHub.tsx")));
 ok("keeping flagged questions needs a written reason", fn.includes('"presale_reason_required"'));

@@ -41,7 +41,7 @@ export function PresaleBaselinePanel({ leadId, view, onChanged }: { leadId: stri
         <ul className="mt-1 list-disc pl-4">{view.concerns.map((c) => <li key={c.question}>“{c.question}”: {c.reason}</li>)}</ul>
         <Input className="mt-2 h-8" aria-label="Why keep these questions" placeholder="To use it anyway, write why" value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>}
-      {!inUse && view.state === 'declined' && <p className="mt-1 text-xs text-muted-foreground">You chose to measure again instead.</p>}
+      {!inUse && view.state === 'declined' && <p className="mt-1 text-xs text-muted-foreground">Kept as history only. Their baseline is measured fresh.</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         {inUse
           ? <Button size="sm" variant="outline" disabled={busy} onClick={() => void act('measure_fresh', 'The same 20 will be asked again at the Access Date')}>{busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Ask the same 20 again instead</Button>

@@ -43,7 +43,8 @@ export async function presaleView(service: Service, lead: Row, onboarding: Row |
   const found = await findPresaleBaseline(service, lead, onboarding, nowMs);
   if (!found) return null;
   const mark = presaleMarkOf(onboarding.baseline_meta);
-  const declined = !mark && !!(onboarding.baseline_meta as { presale_declined?: unknown } | null)?.presale_declined;
+  /* Approved without the mark = other questions, or the same ones asked afresh, were chosen: the old answers are history, never offered again. */
+  const declined = !mark && (str(onboarding.baseline_status) === "approved" || !!(onboarding.baseline_meta as { presale_declined?: unknown } | null)?.presale_declined);
   return {
     audit_id: found.audit.audit_id, short_code: found.audit.short_code, measured_at: found.audit.measured_at, answers: found.audit.answers, named: found.audit.named,
     questions: found.audit.question_list, concerns: found.concerns,
