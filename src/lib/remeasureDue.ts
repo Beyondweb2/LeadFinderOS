@@ -51,7 +51,7 @@ export type RemeasureDueVerdict =
   | { due: false; reason: NotDueReason };
 
 /** The one status that stops the replay. A hosting cancellation is NOT this: the £99 guarantee is
- *  calendar-based and stands whether or not the £9.99/month is still running. */
+ *  calendar-based and stands whether or not the monthly hosting is still running. */
 export const REMEASURE_STOP_STATUS = 'refunded';
 
 /** Today as YYYY-MM-DD in UTC. Passed in by the caller so the test is deterministic. */

@@ -66,3 +66,14 @@ Paul: say the 7 days start when we SEND the four-week audit results, not from si
   `status` `submitted` → `archived`. The table has no archive column; readers only test for `paid`. Not deleted.
   ⚠️ `client-agreement` picks the latest row with `status <> 'paid'`, so it can still pick one of these for that test lead.
 - `scripts/check-cross-repo-sync.mjs` `readIdArray`: whitespace before `:` / `=` is allowed (`SITE_PLAN_IDS = [`).
+
+## 4. Re-check, 2026-12-03 (branch `fix/hosting-price-2999`)
+
+Asked to create the £29.99 price and retire £9.99: section 1 already did it, so no second price was made.
+- Confirmed: the SHA-256 that `supabase secrets list` shows for `FINDABLE_HOSTING_PRICE_ID` is that of
+  `price_1UW9a5Fi7Bp695ObRYZ7L6Um` (£29.99). Never the £9.99 id. No code or site page offers £9.99.
+- `findable-checkout` only validates that id. It never charges hosting, so no checkout shows a hosting line.
+- The Lock Specialist Ltd now reads `subscription_status = canceled` in our DB (it was active in Stripe on 2026-10-30).
+- NOT re-checked in Stripe itself (needs a Dashboard sign-in): that £9.99 is still archived, that no Payment Link
+  uses it, and who is subscribed to it.
+- Stale £9.99 wording corrected in `docs/business-and-offer.md` and four code comments. Comments only: no edge redeploy.

@@ -108,7 +108,9 @@ Everything after this section is the dated record and is kept as written. Where 
 - **THE WEBSITE BUILD IS INCLUDED IN THE £99 SINCE 2026-09-12** — the separate £49.99 build line
   item is **deleted from `findable-checkout`** and `WEBSITE_BUILD_PRICE_GBP` is gone from
   findable-site. Ticking "build my site" now adds **hosting only**.
-- **£9.99/month hosting** is the product's only recurring charge, live since 2026-09-03. A ticked
+- ⛔ **HOSTING IS £29.99/MONTH (since 2026-10-30), optional, after the plan ends, set up by hand in Stripe.** The £9.99
+  price is archived: never use it. Record: `docs/hosting-price-and-guarantee-v7-wording.md`. The rest of this bullet is HISTORY:
+  **£9.99/month hosting** was the product's only recurring charge, live since 2026-09-03. A ticked
   checkout is still `mode: subscription` (one line now, not three): **£99 today, £9.99/month after**.
   Unticked is `mode: payment`.
 - 🔴 **THE OFFER IS £99 TO START **AND** £29.99 A MONTH. ONE SHAPE, TWO HALVES (2026-09-14).** The
@@ -217,7 +219,7 @@ section as the reasoning rather than the current figures.
 |---|---|
 | `FINDABLE_SETUP_PRICE_GBP` | **99** — charged and displayed, one-off, everyone |
 | The website build | **included in the £99.** `FINDABLE_WEBSITE_PRICE_ID` is no longer read by `findable-checkout` at all |
-| Hosting | **£9.99/month**, `FINDABLE_HOSTING_PRICE_ID`, the only line the tick now adds |
+| Hosting | **£29.99/month** since 2026-10-30 (`FINDABLE_CONTINUING_GBP`; Stripe price in `FINDABLE_HOSTING_PRICE_ID`). Optional, only after the plan ends and the client opts in; checkout never charges it. It was £9.99 before |
 | Continuing work | 🔴 **£29.99/month, AUTOMATIC, `FINDABLE_MONTHLY_GBP`** — a delayed Stripe subscription starting on the results + 14 days. ⛔ This row said "£49.99, OPTIONAL, copy-only, no code path bills it" until 2026-09-14; every clause was wrong. §1 |
 | The guarantee | **outcome-conditional**: if the measured number has not gone up at four weeks, they email **within 14 days of their four-week results** and the £99 is refunded (wording of 2026-09-13, §21) |
 
