@@ -20,6 +20,7 @@ import {
 } from "../../../src/lib/inboxSendWindow.ts";
 import type { CountrySettings } from "../../../src/lib/outreachMarkets.ts";
 import { isColdOutreachTemplate } from "../../../src/lib/coldOutreach.ts";
+import { PACED_FOLLOWUPS } from "../../../src/lib/videoHowItWorks.ts";
 
 export const MAX_SENDS_PER_TICK = 10;
 export const PACE_MS = 2_000;
@@ -110,7 +111,7 @@ export async function drainTick(deps: DrainDeps): Promise<TickReport> {
       if (why) { await deps.cancel(row.id, why); report.cancelled++; continue; }
     }
     /* The row's real template decides; WhatsApp only: the text queue has its own rules. */
-    if (row.channel === "whatsapp" && row.kind === "template" && isColdOutreachTemplate(row.template_name)) {
+    if (row.channel === "whatsapp" && row.kind === "template" && (isColdOutreachTemplate(row.template_name) || PACED_FOLLOWUPS.has(row.template_name ?? ""))) {
       const turn = deps.coldTurn ? await deps.coldTurn(row) : { go: false as const, retryAtIso: new Date(at.getTime() + 5 * 60_000).toISOString() };
       if (!turn.go) { await deps.reschedule(row.id, turn.retryAtIso); report.waiting++; continue; }
     }

@@ -10,6 +10,9 @@ import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { WHATSAPP_TEMPLATES } from '@/types/outreach';
 import { getTemplateSendability } from '@/lib/whatsappTemplates';
+import { videoThreadRefusal, videoSentAtInThread } from '@/lib/videoHowItWorks';
+import { useVideoTemplateStatus } from '@/hooks/useVideoTemplateStatus';
+import { VideoSentTag } from '@/components/VideoSentTag';
 import { readableTemplateBody } from '@/lib/templateBodies';
 import { unresolvedTokens } from '@/lib/leadUtils';
 import { serviceWindowState } from '@/lib/serviceWindow';
@@ -117,7 +120,8 @@ export function LeadWhatsAppPanel({ lead, height = 'max-h-[320px]', className }:
   /* Free or paid (2026-11-16): inside their 24 hours the sender sends the template's wording as a normal message (inWindowFreeText.ts). */
   const sendCost = sendCostFromLastInbound(lastInboundAt);
 
-  const sendability = (name: string) => getTemplateSendability(name, { shareToken: null }, { reportSlug: report.data?.auditId ?? null, hasSiteFault: false, hasSiteFindings: false });
+  useVideoTemplateStatus(); // video_how_it_works: Meta's live answer feeds getTemplateSendability
+  const sendability = (name: string) => getTemplateSendability(name, { shareToken: null }, { reportSlug: report.data?.auditId ?? null, hasSiteFault: false, hasSiteFindings: false, videoRefusal: videoThreadRefusal(rows, Date.now()) });
   const [tpl, setTpl] = useState(DEFAULT_TEMPLATE);
   const chosenOk = sendability(tpl);
   const vars = {
@@ -224,7 +228,8 @@ export function LeadWhatsAppPanel({ lead, height = 'max-h-[320px]', className }:
             disabled={!win.open}
             onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void sendText(); }} className="resize-none text-sm" data-testid="whatsapp-input" />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-muted-foreground" data-testid="whatsapp-window">
+            <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground" data-testid="whatsapp-window">
+              <VideoSentTag at={videoSentAtInThread(rows)} />
               {win.open ? `Reply window open — about ${win.hoursLeft} hour${win.hoursLeft === 1 ? '' : 's'} left.` : 'Outside the 24-hour reply window, only an approved template can be sent.'}
             </p>
             <Button size="sm" className="h-9 gap-1.5 bg-emerald-600 font-bold text-white hover:bg-emerald-700" disabled={!!busy || !win.open || !text.trim()} onClick={() => void sendText()} data-testid="whatsapp-send">

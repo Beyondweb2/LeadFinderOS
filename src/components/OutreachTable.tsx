@@ -166,6 +166,9 @@ import { checkReportOffer, summariseReportOffer, type ReportOfferSummary } from 
 import { ReportOfferPreviewBox } from '@/components/ReportOfferPreviewBox';
 /** What a salesperson can bulk-queue: the approved openers, and the report offer (2026-10-14). */
 import { getTemplateSendability } from '@/lib/whatsappTemplates';
+import { VIDEO_HOW_IT_WORKS } from '@/lib/videoHowItWorks';
+import { useVideoTemplateStatus } from '@/hooks/useVideoTemplateStatus';
+import { VideoSentTag } from '@/components/VideoSentTag';
 import { GONE_COLD_APPROVED, MANUAL_ONLY_TEMPLATES } from '@/lib/goneCold';
 import { useLeadPermissions } from '@/hooks/useLeadPermissions';
 import { logDataAccess } from '@/lib/dataAccessLog';
@@ -423,7 +426,9 @@ export function OutreachTable({
   const perms = useLeadPermissions();
   const team = useTeamDirectory();
   /* An initial opener is refused only while Meta has not approved it — there is no selected opener. */
-  const openerBlocked = (t: string) => isInitialOpener(t) && !getTemplateSendability(t, { shareToken: null }, {}).ok;
+  const openerBlocked = (t: string) => (isInitialOpener(t) || t === VIDEO_HOW_IT_WORKS) && !getTemplateSendability(t, { shareToken: null }, {}).ok;
+  /* video_how_it_works: Meta's live answer, shown beside it in the picker (it blocks above until APPROVED). */
+  const videoStatus = useVideoTemplateStatus();
   /* gone_cold (src/lib/goneCold.ts): manual, one lead at a time — never queued. Shown greyed with why. */
   const manualOnly = (t: string) => MANUAL_ONLY_TEMPLATES.has(t);
   const { isPhoneCopied, markMultipleAsCopied } = useCopiedPhones();
@@ -1664,11 +1669,12 @@ export function OutreachTable({
     /* ⛔ THE TEMPLATE CHOSEN FOR THIS BATCH IS THE TEMPLATE QUEUED — either approved opener, exactly
        as picked (no selected opener, no hidden split, no substitute). A "Split across templates" batch is the person's own
        choice: each group arrives here with the one template that group was dealt. Only a Meta-pending opener is refused. */
-    if (openerBlocked(template)) { toast({ title: 'Template not queued', description: 'This opener is waiting on Meta approval — a send would fail.', variant: 'destructive' }); return null; }
+    if (openerBlocked(template)) { toast({ title: 'Template not queued', description: template === VIDEO_HOW_IT_WORKS ? videoStatus.reason : 'This opener is waiting on Meta approval — a send would fail.', variant: 'destructive' }); return null; }
     /* A salesperson cannot write the lead rows: sales_queue_opener stores this template on each of
        their never-contacted leads and queues it, with the same contact-history, UK-mobile, opt-out
        and ownership checks — and reports every skip. */
-    if (!perms.queueControls) return handleSalesQueue(template, !!opts.callCampaignConfirmed, opts.only, !!opts.inSplit);
+    /* The video goes this way for the admin too: its rules (approved, LeadFinderOS lead, outside 24 hours, never twice) live there. */
+    if (!perms.queueControls || template === VIDEO_HOW_IT_WORKS) return handleSalesQueue(template, !!opts.callCampaignConfirmed, opts.only, !!opts.inSplit);
     const now = new Date().toISOString();
     const ids = batchIds;
     const leadOf = (id: string) => leads.find((l) => l.id === id);
@@ -1860,7 +1866,7 @@ export function OutreachTable({
     if (!t) return null;
     if (NOT_SPLITTABLE.has(t)) return `${splitTemplateLabel(t)} has its own follow-up lane and can't be split.`;
     if (STALE_OFFER_TEMPLATES.has(t)) return `${splitTemplateLabel(t)} quotes the old price, so it is blocked.`;
-    if (openerBlocked(t)) return `${splitTemplateLabel(t)} is waiting on Meta approval.`;
+    if (openerBlocked(t)) return t === VIDEO_HOW_IT_WORKS ? videoStatus.reason : `${splitTemplateLabel(t)} is waiting on Meta approval.`;
     if (manualOnly(t)) return `${splitTemplateLabel(t)} is sent by hand only, never queued.`;
     return null;
   };
@@ -3367,6 +3373,7 @@ export function OutreachTable({
                             </span>
                           )}
                           <WhatsAppStatusBadge status={lead.whatsapp_status} />
+                          <VideoSentTag at={lead.video_sent_at} />
                           {/* The no-reply follow-up state now shows in the STATUS pill ("2nd attempt"),
                               not a separate tag here — see the second_attempt status set when queueing. */}
                         </div>
@@ -3945,7 +3952,7 @@ export function OutreachTable({
                   const manual = manualOnly(t.value);
                   return (
                     <SelectItem key={t.value} value={t.value} disabled={blocked || stale || manual}>
-                      <span className="flex flex-col"><span>{t.label}</span>{blocked && <span className="text-[10px] text-amber-600">Waiting on Meta approval</span>}{manual && <span className="text-[10px] text-amber-600">{GONE_COLD_APPROVED ? 'Send by hand from the Inbox — never queued' : 'Waiting for Meta approval'}</span>}</span>
+                      <span className="flex flex-col"><span>{t.label}</span>{t.value === VIDEO_HOW_IT_WORKS ? <span className={`text-[10px] ${blocked ? 'text-amber-600' : 'text-muted-foreground'}`} data-testid="video-template-status">{videoStatus.label}</span> : blocked && <span className="text-[10px] text-amber-600">Waiting on Meta approval</span>}{manual && <span className="text-[10px] text-amber-600">{GONE_COLD_APPROVED ? 'Send by hand from the Inbox — never queued' : 'Waiting for Meta approval'}</span>}</span>
                     </SelectItem>
                   );
                 })}

@@ -16,6 +16,8 @@ import { metaSafetyReason, safetyNetEmail } from "../../../src/lib/whatsappQuali
 import { raiseOperatorAlert } from "../_shared/audit-alerts.ts";
 import { bellOnly } from "../_shared/operator-bell.ts";
 import { autoResumeAt, londonDayStartIso, pauseAlert, pauseNote, qualityDropPause } from "../../../src/lib/queuePauseRules.ts";
+import { templateAvailability } from "../_shared/template-status.ts";
+import { VIDEO_HOW_IT_WORKS } from "../../../src/lib/videoHowItWorks.ts";
 import { operatorAppUrl } from "../../../src/config/operatorApp.ts";
 
 const corsHeaders = {
@@ -25,7 +27,7 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-interface Reading { ok: true; rating: QualityRating; rawRating: string | null; tier: string | null; tierField: boolean; status: string | null; canSend: string | null; healthStatus: unknown }
+interface Reading { ok: true; rating: QualityRating; rawRating: string | null; tier: string | null; tierField: boolean; status: string | null; canSend: string | null; healthStatus: unknown; sendsFrom: string | null }
 interface ReadFailure { ok: false; error: string }
 
 /** Meta's error → a short safe line (code + message, never the request). */
@@ -70,10 +72,10 @@ async function readMeta(): Promise<Reading | ReadFailure> {
   }
   /* 2026-11-02: is the number flagged or restricted? Asked on its own, so a field this API version does not know costs nothing:
      no value, no tripwire. */
-  const st = await ask("status,health_status");
+  const st = await ask("status,health_status,display_phone_number");
   const status = st.ok && typeof st.data.status === "string" ? st.data.status : null;
   const can = st.ok ? (st.data.health_status as { can_send_message?: unknown } | undefined)?.can_send_message : null;
-  return { ok: true, rating: normaliseRating(rawRating), rawRating, tier, tierField, status, canSend: typeof can === "string" ? can : null, healthStatus: st.ok ? st.data.health_status ?? null : null };
+  return { ok: true, rating: normaliseRating(rawRating), rawRating, tier, tierField, status, canSend: typeof can === "string" ? can : null, healthStatus: st.ok ? st.data.health_status ?? null : null, sendsFrom: st.ok && typeof st.data.display_phone_number === "string" ? st.data.display_phone_number : null };
 }
 
 /** The stop rests at least this long before it may clear itself. */
@@ -98,6 +100,9 @@ Deno.serve(async (req) => {
     const reading = await readMeta();
     /* Probe only: healthStatus is Meta's whole answer (which entity is limited, and why), for reading by hand. Nothing stores it. */
     if (mode === "probe") return json({ ok: true, mode, reading });
+    /* video_how_it_works (2026-12-03): Meta's approval is re-read here every 15 minutes, so an approval (or a pause) reaches the screens by
+       itself (RPC video_template_status). Never throws; a failed read stores UNKNOWN, which blocks. */
+    await templateAvailability(service, VIDEO_HOW_IT_WORKS, { force: true });
 
     const nowIso = new Date().toISOString();
     const { data: prev, error: pErr } = await service.from("whatsapp_outreach_state")

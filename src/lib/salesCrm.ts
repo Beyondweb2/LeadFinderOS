@@ -160,6 +160,7 @@ export function refusalText(code: string | null | undefined, ownerName?: string 
     case 'archived': return 'This lead is archived';
     case 'client': return 'This business is a client';
     case 'exists': return ownerName ? `Already added · ${ownerName}` : 'Already in LeadFinderOS';
+    case 'template_not_approved': return 'Meta has not approved this template, so it can’t be sent';
     case 'no_trade': return 'Search first, so the lead has a trade';
     case 'no_name': return 'The business has no name';
     case 'not_found': return 'That lead no longer exists';
@@ -262,6 +263,9 @@ export const QUEUE_SKIP_LABEL: Record<string, string> = {
   not_interested: 'not interested',
   not_awaiting_reply: 'not waiting on a reply to the opener',
   too_recent: 'opener sent under 3 days ago',
+  /* video_how_it_works (2026-12-03). */
+  video_window_open: 'wrote in the last 24 hours — reply normally',
+  video_wrong_audience: 'not in a LeadFinderOS campaign',
 };
 
 /* ⛔ THE OUTCOME LIST IS lead_log_contact's ALLOWLIST (newest: migration 20260930140000) — the server refuses

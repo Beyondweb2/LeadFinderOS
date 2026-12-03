@@ -51,6 +51,8 @@ import { OPT_OUT_REFUSAL_REASON, optOutBlocksTemplate } from "../../../src/lib/m
 import { STRONG_STATUSES, postgrestList } from "../../../src/lib/strongStatuses.ts";
 import { QA_REFUSAL_REASON } from "../../../src/lib/qaSafety.ts";
 import { qaSendHold } from "../_shared/qa-guard.ts";
+import { videoCheck, videoClaim, videoRelease } from "../_shared/video-how-it-works.ts";
+import { PACED_FOLLOWUPS, VIDEO_HOW_IT_WORKS, videoStatusNote } from "../../../src/lib/videoHowItWorks.ts";
 import { templateAvailability } from "../_shared/template-status.ts";
 import { queueGate, replyWindowForDest, replyWindowOpenNow, scheduledSendFor } from "../_shared/inbox-schedule.ts";
 import { keepsSendHours } from "../../../src/lib/inboxSendWindow.ts";
@@ -147,7 +149,7 @@ const CAPABILITIES = ["dry_run", "build_phase_hold", "routing_leaf", "any_approv
    Do Not Contact block; sends only when Meta's LIVE status is APPROVED, UNKNOWN refuses too). */
 /* 2026-11-25a: the research templates (src/lib/researchTemplates.ts): free text inside the 24 hours only until Meta approves; web-dev
    wording only for LeadFinderOS-style campaigns, local-business wording never; the ChatGPT wording only when the audit shows it. */
-const BUILD_ID = "2026-11-25a-research-templates";
+const BUILD_ID = "2026-12-03a-video-how-it-works";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -371,6 +373,12 @@ Deno.serve(async (req) => {
       /* welcome_pack_ready: Meta's live status first (a test of an unapproved template is refused with Meta's word), and the
          language Meta registered (the registry's is the fallback) — the same as the live send. */
       let testLang = entry.lang;
+      if (templateName === VIDEO_HOW_IT_WORKS) {
+        const av = await templateAvailability(service, templateName);
+        const note = videoStatusNote(av.status);
+        if (!note.approved) return json({ ok: false, mode: "test_send", error: "template_not_approved", status: av.status, detail: `${note.label}. Nothing was sent.` }, 200);
+        if (av.language) testLang = av.language;
+      }
       if (templateName === WELCOME_PACK_TEMPLATE_NAME) {
         const av = await templateAvailability(service, templateName);
         if (["PENDING", "IN_APPEAL", "REJECTED", "PAUSED", "DISABLED", "LIMIT_EXCEEDED", "NOT_FOUND"].includes(av.status)) {
@@ -535,6 +543,15 @@ Deno.serve(async (req) => {
         now: Date.now(),
       });
       if (gc) return json({ ok: false, error: gc.code, template: templateName, reason: gc.reason }, 200);
+    }
+
+    /* ⛔ video_how_it_works (2026-12-03, src/lib/videoHowItWorks.ts): Meta APPROVED now, a LeadFinderOS lead, outside their 24 hours, never
+       twice. Before the payload and the dry-run return, so Preview says why. No override (allow_resend is not read). */
+    let videoLang: string | null = null;
+    if (templateName === VIDEO_HOW_IT_WORKS) {
+      const vc = await videoCheck(service, { leadId: resolvedLeadId, to });
+      if (vc.refusal) return json({ ok: false, error: vc.refusal.code, template: templateName, reason: vc.refusal.reason }, 200);
+      videoLang = vc.language;
     }
 
     /* ⛔ QA SAFETY (2026-10-04, src/lib/qaSafety.ts). A QA fixture gets the TEST-MODE env for this one
@@ -735,7 +752,8 @@ Deno.serve(async (req) => {
          back to video_template (rivalHookDecision, in the audit branch below). One-way, nothing
          else reassigns them. */
       let tvars = WA_TEMPLATES[templateName].vars;
-      let lang = WA_TEMPLATES[templateName].lang;
+      let lang = videoLang ?? WA_TEMPLATES[templateName].lang;
+      if (videoLang) sentLang = videoLang;
       /* Refuse before building anything: this template greets by name, so a blank name would send
          "Hi your business, Paul here" - visibly automated in the one message meant to sound human. */
       if (TEMPLATES_NEEDING_REAL_NAME.has(templateName) && !businessName.trim()) {
@@ -1197,7 +1215,7 @@ Deno.serve(async (req) => {
        the cap and the gap. Inside the hours it now asks the same rule as the queue. A stop, a cool-down or a cap is refused with the
        reason. The gap or a probe waiting for its reports only queues it for the next slot. The drain's own row already took its slot.
        Free text, in-window sends and continuations never reach this; a QA fixture is simulated and spends nothing. */
-    if (!sched && !dryRun && usedTemplate && messageType === "template" && coldRulesApply(usedTemplate, lastInboundAt != null) && qa.kind === "live") {
+    if (!sched && !dryRun && usedTemplate && messageType === "template" && (coldRulesApply(usedTemplate, lastInboundAt != null) || PACED_FOLLOWUPS.has(usedTemplate)) && qa.kind === "live") {
       const coldM = mobileMarketOf(to);
       const facts = await loadColdFacts(service);
       if (!facts) return json({ ok: false, error: "cold_guard_unreadable", template: usedTemplate, reason: "Could not check today's WhatsApp limits, so nothing was sent. Try again." }, 200);
@@ -1270,10 +1288,18 @@ Deno.serve(async (req) => {
     let failCode: number | null = null;
     let sendParts: SendErrorParts | null = null;
 
+    /* The video goes once: one conditional write on the lead, right before Meta is called. */
+    if (env.live && usedTemplate === VIDEO_HOW_IT_WORKS && !(await videoClaim(service, resolvedLeadId!))) {
+      return json({ ok: false, error: "template_already_sent", template: usedTemplate, reason: "They have already been sent the video. It never goes twice." }, 200);
+    }
     if (env.live) {
       const r = await sendViaGraph(env.accessToken, env.phoneNumberId, to, payload);
       if (r.ok) { status = "sent"; messageId = r.messageId; }
       else { status = "failed"; sendError = r.error; failCode = r.failCode ?? null; sendParts = r.errorParts ?? null; }
+      if (!r.ok && usedTemplate === VIDEO_HOW_IT_WORKS) {
+        await videoRelease(service, resolvedLeadId!, sendParts);
+        if (failCode !== null && TEMPLATE_UNAVAILABLE_CODES.has(failCode)) await templateAvailability(service, usedTemplate, { force: true });
+      }
     }
     /* A link template Meta refused as unavailable (not approved yet, paused, disabled): re-read its status now,
        so the next screen load says so instead of offering the button again. */

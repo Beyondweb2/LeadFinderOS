@@ -1,6 +1,7 @@
 import { OneStatusPill } from '@/components/PipelineStatusSelect';
 import type { SalesStateView } from '@/lib/leadState';
 import { memo } from 'react';
+import { VideoSentTag } from '@/components/VideoSentTag';
 import { WhatsAppStatusBadge } from './WhatsAppStatusBadge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -167,6 +168,7 @@ export const OutreachMobileCard = memo(function OutreachMobileCard({
               </span>
             )}
             <WhatsAppStatusBadge status={lead.whatsapp_status} compact />
+            <VideoSentTag at={lead.video_sent_at} />
           </div>
           {campaignName && (
             <div className="text-[11px] text-muted-foreground leading-none truncate">{campaignName}</div>

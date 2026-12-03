@@ -30,6 +30,7 @@ import { WELCOME_PACK_TEMPLATE_BODY } from './welcomePackWhatsApp.ts';
 import { reportOfferBody } from './reportOfferTemplate.ts';
 import { dashboardTemplateTranscript } from './dashboardTemplates.ts';
 import { goneColdBody } from './goneCold.ts';
+import { videoHowItWorksBody } from './videoHowItWorks.ts';
 import { aiCheckQuestionBody, aiAnswerNamedBody, aiAnswerNotNamedBody, webdevTownReadyBody, webdevWhichTownBody } from './researchTemplates.ts';
 import { initialWithLinkBody } from './initialWithLink.ts';
 import { politeHook2Body,politeHook3Body,politeHookBody, webdevExampleBody, webdevHookBody, webdevReportBody } from './webdevReport.ts';
@@ -461,6 +462,8 @@ export const READABLE_TEMPLATE_BODIES: Record<string, TemplateBodyFn> = {
   polite_hook2: () => politeHook2Body(),
   /* polite_hook3: the approved (plain-link) wording; an open window sends the lead's tracked link instead (the Inbox eye shows the dry run's words). */
   polite_hook3: () => politeHook3Body(),
+  /* video_how_it_works: no variables (src/lib/videoHowItWorks.ts), shared with whatsapp-send.ts. */
+  video_how_it_works: () => videoHowItWorksBody(),
   /* gone_cold: no variables (src/lib/goneCold.ts), shared with whatsapp-send.ts. */
   gone_cold: () => goneColdBody(),
   /* The research templates (src/lib/researchTemplates.ts), shared with whatsapp-send.ts. */

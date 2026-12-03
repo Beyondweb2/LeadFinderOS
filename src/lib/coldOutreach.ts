@@ -145,6 +145,8 @@ export const CONTINUATION_TEMPLATES: ReadonlySet<string> = new Set([
   "polite_hook2",
   /* polite_hook3 (Paul, 2026-11-23) — the same follow-up with the lead's tracked link in the free-text version. */
   "polite_hook3",
+  /* video_how_it_works (Paul, 2026-12-03, src/lib/videoHowItWorks.ts) — "Hi, Paul again": a follow-up only, paced like a cold send. */
+  "video_how_it_works",
   /* gone_cold (Paul, 2026-11-21) — "did you get my last message?" to a lead who has not replied; manual only (src/lib/goneCold.ts). */
   "gone_cold",
   /* The research templates (Paul, 2026-11-25, src/lib/researchTemplates.ts) — follow-ups only, never a first touch. */
@@ -157,7 +159,7 @@ export const CONTINUATION_TEMPLATES: ReadonlySet<string> = new Set([
 
 /** Continuations that must NEVER be a first touch: refused (both senders) for a number with no WhatsApp message yet
  *  (sent or received, failed sends not counted). Paul, 2026-11-15. */
-export const NEEDS_PRIOR_WHATSAPP: ReadonlySet<string> = new Set(["initial_question", "webdev_report", "webdev_hook", "webdev_example", "polite_hook", "polite_hook2", "polite_hook3", "gone_cold",
+export const NEEDS_PRIOR_WHATSAPP: ReadonlySet<string> = new Set(["initial_question", "webdev_report", "webdev_hook", "webdev_example", "polite_hook", "polite_hook2", "polite_hook3", "gone_cold", "video_how_it_works",
   "webdev_which_town", "webdev_town_ready", "ai_check_question", "ai_answer_named", "ai_answer_not_named"]);
 export const NEEDS_PRIOR_WHATSAPP_REASON = "This template is a follow-up: it only goes to a number we have already messaged on WhatsApp. Nothing was sent. Send an opener first.";
 

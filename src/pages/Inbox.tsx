@@ -17,6 +17,9 @@ import { planBulkSend, groupSkips, applyBulkChecks, bulkSummaryText, type BulkCa
 import { bulkFreePaidLine, FREE_SEND_LABEL, PAID_SEND_LABEL, PAID_TEMPLATE_COST_WORDS } from '@/lib/freeWindowLabels';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useInbox, windowFor, normalizeWaNumber, type WaConversation, type LeadLite, type WaMessage } from '@/hooks/useInbox';
+import { videoSentAtInThread, videoThreadRefusal } from '@/lib/videoHowItWorks';
+import { useVideoTemplateStatus } from '@/hooks/useVideoTemplateStatus';
+import { VideoSentTag } from '@/components/VideoSentTag';
 import { getTemplateSendability, WA_TEMPLATE_REQS, canonicalTemplate, templateGroupLabel } from '@/lib/whatsappTemplates';
 import { GONE_COLD_APPROVED, GONE_COLD_STOP_STATUSES, GONE_COLD_TEMPLATE, goneColdRefusal } from '@/lib/goneCold';
 import { useToast } from '@/hooks/use-toast';
@@ -283,6 +286,7 @@ const TEMPLATE_DISPLAY: Record<string, string> = {
   polite_hook2: 'Polite hook 2 ("Ah nice, I’m actually a web dev myself")',
   polite_hook3: 'Polite hook 3 ("Ah nice, this might actually be useful to you then..", tracked link)',
   gone_cold: 'Gone cold ("Hey, did you get my last message?")',
+  video_how_it_works: 'How it works video (50 seconds)',
   webdev_which_town: 'Web dev: which town? ("Great.. I’m Paul…")',
   webdev_town_ready: 'Web dev: town ready ("free 7 days")',
   ai_check_question: 'AI check ("I checked who ChatGPT/Gemini suggests…")',
@@ -1701,6 +1705,7 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
   /* The dashboard templates' own gate (admin; WhatsApp only — greyed on texts with the reason; Australia prospect-only). */
   const dashboardPickable = (name: Parameters<typeof inboxDashboardSendability>[0]) =>
     inboxDashboardSendability(name, { isAdmin: isAdmin === true, sms, prospectOnly: prospectOnlyLead(activeLead) });
+  useVideoTemplateStatus(); // video_how_it_works: Meta's live answer feeds getTemplateSendability (this picker and the bulk one)
   const templateSendability = (name: string): { ok: boolean; reason?: string } => {
     /* The dashboard's templates (Questionnaire / follow-up group): admin, WhatsApp, not prospect-only where it matters;
        needs_from_you also needs its item typed. Every other rule is the sender's. */
@@ -1718,7 +1723,8 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
       return r ? { ok: false, reason: r.reason } : { ok: true };
     })() : undefined;
     const base = getTemplateSendability(name, { shareToken: null }, { reportSlug: activeReport?.auditId ?? null, hasSiteFault: active?.leadId ? hasSiteFaultLeadIds.has(active.leadId) : false, hasSiteFindings: active?.leadId ? hasSiteFindingsLeadIds.has(active.leadId) : false, goneCold,
-      oneLead: !!active?.leadId, campaign: active?.leadId ? activeCampaign : undefined });
+      oneLead: !!active?.leadId, campaign: active?.leadId ? activeCampaign : undefined,
+      videoRefusal: videoThreadRefusal(thread as unknown as Parameters<typeof videoThreadRefusal>[0], Date.now()) });
     if (!base.ok || !sms) return base;
     return smsTemplateAvailability(name); // template-availability difference: video / retired barber / Quick Close link templates are greyed with a reason
   };
@@ -2816,6 +2822,7 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
                     {/* Interested / Not interested in one tap (Paul, 2026-10-23), in place of the engine score chips: the score is
                         already in the AI VISIBILITY strip below and the list row. Same two writes as the status pill and the star. */}
                     {active.leadId && active.visible && <VisibleTag />}
+                    <VideoSentTag at={videoSentAtInThread(thread as unknown as Parameters<typeof videoSentAtInThread>[0])} />
                     {active.leadId && (
                       <span className="inline-flex items-center gap-1" data-testid="interest-buttons">
                         <Button type="button" size="sm" variant="outline" disabled={starSaving} aria-pressed={!!active.isPotentialWork} onClick={() => void toggleStar(active)}
