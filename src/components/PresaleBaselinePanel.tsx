@@ -31,7 +31,7 @@ export function PresaleBaselinePanel({ leadId, view, onChanged }: { leadId: stri
   const inUse = view.state === 'in_use';
   const flagged = view.concerns.length;
   return (
-    <section className="min-w-0 rounded-2xl border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/30" data-testid="presale-baseline">
+    <section className="min-w-0 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm" data-testid="presale-baseline">
       <p className="font-semibold">{inUse ? 'Their baseline was measured before they paid' : 'A full baseline from before they paid is on file'}</p>
       <p className="mt-0.5">{view.questions.length} questions × 3 runs on ChatGPT and Gemini, asked {day(view.measured_at)}. Named in {view.named} of {view.answers} answers.
         {view.short_code && <> <a className="text-primary hover:underline" href={`${shortReportUrl(view.short_code)}?preview=1`} target="_blank" rel="noreferrer">Open report</a></>}</p>
