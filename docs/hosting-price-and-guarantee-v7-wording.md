@@ -73,7 +73,8 @@ Asked to create the £29.99 price and retire £9.99: section 1 already did it, s
 - Confirmed: the SHA-256 that `supabase secrets list` shows for `FINDABLE_HOSTING_PRICE_ID` is that of
   `price_1UW9a5Fi7Bp695ObRYZ7L6Um` (£29.99). Never the £9.99 id. No code or site page offers £9.99.
 - `findable-checkout` only validates that id. It never charges hosting, so no checkout shows a hosting line.
-- The Lock Specialist Ltd now reads `subscription_status = canceled` in our DB (it was active in Stripe on 2026-10-30).
-- NOT re-checked in Stripe itself (needs a Dashboard sign-in): that £9.99 is still archived, that no Payment Link
-  uses it, and who is subscribed to it.
+- Checked in the live Stripe Dashboard (Findable account, read only): £29.99/month is the product's default, £9.99 is archived,
+  **0 active subscriptions on either**. The only £9.99 subscription ever (12 September, The Lock Specialist Ltd lead) was on
+  Paul's own address and is cancelled. No active product has another £9.99 price.
+- No active Payment Links: both that exist are £99 ones and are deactivated. A hosting opt-in is set up by hand on £29.99.
 - Stale £9.99 wording corrected in `docs/business-and-offer.md` and four code comments. Comments only: no edge redeploy.
