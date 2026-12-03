@@ -5,6 +5,7 @@ import type { EngineTally } from './discoveryOpportunity';
 import type { HookReplacement, Recommendation } from './baselineRecommendation';
 import type { QualityIssue } from './baselineQuality';
 import type { MeasurementState } from './measurementHealth';
+import type { PresaleMark, PresaleView } from './earlierAudits';
 
 export type PaidBaseline = {
   onboarding_id: string;
@@ -16,6 +17,8 @@ export type PaidBaseline = {
   services_list: string[];
   areas_list: string[];
   website: string;
+  /* The full baseline measured before they paid (src/lib/earlierAudits.ts): its answers can be used with no re-run. */
+  presale?: PresaleView | null;
   /** The 20 targeted searches of the newest baseline made from a Discovery (discovery-baseline): offered as the draft,
    *  so the paid flow runs a fresh baseline on the same 20 (Paul, 2026-11-14). Absent = none made. */
   targeted?: { audit_id: string; short_code: string | null; created_at: string | null; questions: string[] } | null;
@@ -49,7 +52,7 @@ export type PaidBaseline = {
   /** The recommended official 20 (src/lib/baselineRecommendation.ts), computed on every read. */
   recommendation?: Recommendation;
   /** The approval record: Hook questions, any replaced with a reason, corrections history. */
-  meta?: { approved_at?: string; hook_questions?: string[]; hook_replacements?: HookReplacement[]; corrections?: Array<{ at: string; reason: string }>; sources?: Array<{ question: string; source: string }> } | null;
+  meta?: { approved_at?: string; hook_questions?: string[]; hook_replacements?: HookReplacement[]; corrections?: Array<{ at: string; reason: string }>; sources?: Array<{ question: string; source: string }>; presale_baseline?: PresaleMark } | null;
   /** The approved services with duplicates merged — the service axis of the coverage summary. */
   canonical_services?: string[];
   /** What the latest crawl saw that no approved source lists — suggestions only, never measured. */

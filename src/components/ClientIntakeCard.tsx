@@ -8,6 +8,8 @@ import { useToast } from '@/hooks/use-toast';
 import { edgeErrorMessage, invokeEdge } from '@/lib/edgeInvoke';
 import { CONTENT_REUSE_WORDS, TIER_WORDS, type ContentReuse, type IntakeStatus, type IntakeStep, type IntakeSummary, type ProfileField } from '@/lib/clientIntake';
 import { SERVICE_ROUTE_NAME } from '@/lib/findableOffer';
+import type { EarlierAudit } from '@/lib/earlierAudits';
+import { shortReportUrl } from '@/lib/reportSlug';
 import { EDGE, SURFACE, SubSection, ToneChip, type Tone } from '@/components/operator/ui';
 import { cn } from '@/lib/utils';
 import { ClientOnboardingPanel } from '@/components/ClientOnboardingPanel';
@@ -33,6 +35,7 @@ export interface IntakeViewData {
       platform: string | null; built_by: string | null; families: { family: string; count: number }[]; findings: { id: string; severity: string; title: string; count: number }[];
       logo: string | null; og_image: string | null; reviews_on_site: { value: string; url: string }[]; prices_seen: number };
     crawl_job: { id: string; status: string; started_at: string | null; completed_at: string | null } | null;
+    earlier?: EarlierAudit[];
     hook: null | { audit_id: string; short_code: string | null; created_at: string | null; complete: boolean; named: number; expected: number;
       per_engine: { engine: string; label: string; named: number; valid: number; expected: number }[];
       questions: { question: string; results: { engine: string; label: string; status: string; competitors: string[] }[] }[]; rivals_withheld: boolean };
@@ -180,7 +183,7 @@ export function ClientIntakeCard({ leadId, initial, placeId }: { leadId: string;
           <SubSection title="What did we find" icon={Search} tone="purple" className="mt-4">
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <CrawlBlock c={view.found.crawl} job={view.found.crawl_job} />
-              <HookBlock h={view.found.hook} />
+              <div className="min-w-0 space-y-3"><HookBlock h={view.found.hook} earlier={view.found.earlier ?? []} /><EarlierAuditsBlock audits={view.found.earlier ?? []} /></div>
             </div>
             {found.length > 0 && <dl className="mt-3 space-y-1.5">{found.map((f) => <FactRow key={f.key} f={f} busy={busy === `f:${f.key}`} onFact={fact} />)}</dl>}
           </SubSection>
@@ -273,7 +276,27 @@ function CrawlBlock({ c, job }: { c: IntakeViewData['found']['crawl']; job: Inta
   );
 }
 
-function HookBlock({ h }: { h: IntakeViewData['found']['hook'] }) {
+/* Every AI check run before they paid (src/lib/earlierAudits.ts): a client sold on a wider check has no hook. */
+function EarlierAuditsBlock({ audits }: { audits: EarlierAudit[] }) {
+  if (!audits.length) return null;
+  return (
+    <div className="min-w-0 text-sm" data-testid="intake-earlier-audits">
+      <p className="font-semibold">AI checks before they paid ({audits.length})</p>
+      <ul className="mt-1 space-y-1 text-xs">
+        {audits.map((a) => (
+          <li key={a.audit_id} className="min-w-0">
+            <span className="font-medium">{a.label}</span> · {new Date(a.measured_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' })}
+            <span className="block text-muted-foreground">{a.questions} questions × {a.runs} run{a.runs === 1 ? '' : 's'} · named in {a.named} of {a.answers} answers
+              {a.short_code && <> · <a className="text-primary hover:underline" href={`${shortReportUrl(a.short_code)}?preview=1`} target="_blank" rel="noreferrer">Open report</a></>}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function HookBlock({ h, earlier }: { h: IntakeViewData['found']['hook']; earlier: EarlierAudit[] }) {
+  if (!h && earlier.length) return null;
   if (!h) return <div className="text-sm"><p className="font-semibold">Quick AI check</p><p className="mt-0.5 text-xs text-muted-foreground">No hook audit on file. The paid 20-question baseline is separate and comes later.</p></div>;
   return (
     <div className="min-w-0 text-sm" data-testid="intake-hook">

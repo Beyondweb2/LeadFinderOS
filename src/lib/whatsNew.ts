@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-03-earlier-audits', date: '2026-12-03', title: 'Paid clients: the audits you ran before they paid now show', audience: 'admin',
+    body: 'A client who arrives with AI audits now has them listed on their page, with the date, how many questions and how often they were named. The page used to say "No hook audit on file" unless the audit was the short three-question one. If a full baseline (20 questions, three runs, ChatGPT and Gemini) was run before they paid, it becomes their baseline and nothing is asked again. It counts from the day you confirm their access, so the four weeks and the first monthly payment still start then. If some of its questions are about work the client has since told us to leave out, the page shows you which ones and waits for you.',
+    report: {
+      added: ['"AI checks before they paid" on the client page, with a link to each report.', 'A panel under the official baseline when a full one was run before they paid: use it, or ask the questions again.'],
+      changed: ['An approved baseline now starts by itself for new clients after you confirm their access. The automatic check was only looking at the oldest clients.'],
+      removed: ['The "Baseline audit ID" no longer shows a sales report as if it were the baseline.'],
+      effect: 'You do not pay for or wait for a baseline you already have. No audit result was changed.',
+    } },
   { id: '2026-12-03-video-how-it-works', date: '2026-12-03', title: 'New WhatsApp template: the 50 second "how it works" video', audience: 'all',
     body: 'You can send the how it works video on WhatsApp from the Inbox or from Outreach, to one lead or a selected list. It only goes to leads in a LeadFinderOS campaign who already had a message from us and have not written in the last 24 hours. It goes once per lead, at the normal queue pace.',
     report: {

@@ -14,6 +14,8 @@
 //    House and the hook audit are READ from what is stored; a fresh Places lookup is Paul's button.
 // ⛔ AUTOMATIC FILLING writes only blank lead fields, only from client- or sales-grade answers
 //    (autoApplyCandidates), through the seller allowlist (cleanSellerClientInfo). Never a website find.
+import { loadEarlierAudits } from "./earlier-audits.ts";
+import type { EarlierAudit } from "../../../src/lib/earlierAudits.ts";
 import { gatherKnown, missingInformation, patchForCandidate } from "../../../src/lib/clientMissingInfo.ts";
 import { loadClientSetup, pickOnboarding, recordLeadEvent } from "./client-setup.ts";
 import {
@@ -41,7 +43,7 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 export const INTAKE_LEAD_COLUMNS =
   "id,user_id,business_name,phone,email,website,address,derived_town,search_location,search_keyword,category,contact_name,place_id,google_maps_url," +
   "rating,review_count,services_included,service_areas,website_control,website_control_note,amount_paid,status,payment_date,service_terminated_at," +
-  "sales_handoff,sold_by_user_id,assigned_to_user_id,contract_total_payments,payment_plan,domain_control,delivery_checklist";
+  "sales_handoff,sold_by_user_id,assigned_to_user_id,contract_total_payments,payment_plan,domain_control,delivery_checklist,sold_at,baseline_audit_id";
 const ONBOARDING_COLUMNS =
   "id,lead_id,status,source,updated_at,created_at,business_name,business_website,confirmed_location,business_address,services,services_list,areas_list,areas_wanted," +
   "contact_name,contact_email,confirmed_phone,standout,accreditations,must_not_say,website_platform,website_manager,website_route,domain_status,gbp_status,gbp_exists," +
@@ -84,6 +86,8 @@ export interface Loaded {
   crawlRow: Row | null;
   crawlJob: { id: string; status: string; started_at: string | null; completed_at: string | null } | null;
   hook: HookSummary | null;
+  /** Every AI check on file from before they paid, one line per real measurement (src/lib/earlierAudits.ts). */
+  earlier: EarlierAudit[];
   handoffSend: Row | null;
   steps: IntakeStep[];
 }
@@ -107,6 +111,7 @@ export async function loadIntakeSources(service: Service, leadId: string): Promi
   if (error) throw error;
   if (!lead) return null;
   const L = lead as Row;
+  let earlier: EarlierAudit[] = [];
   const steps: IntakeStep[] = [{ key: "lead", label: STEP_LABEL.lead, status: "done", detail: null, cost: "none" }];
   const placeId = text(L.place_id);
 
@@ -162,7 +167,9 @@ export async function loadIntakeSources(service: Service, leadId: string): Promi
     }, []),
     step<HookSummary | null>(steps, "hook_audit", async () => {
       const h = await loadHookSummary(service, leadId);
-      return { value: h, status: h ? "reused" : "not_found", detail: h ? (h.complete ? `Named in ${h.named} of ${h.expected} answers` : "Hook audit not complete") : "No hook audit" };
+      earlier = await loadEarlierAudits(service, L as never);
+      const n = earlier.length;
+      return { value: h, status: h || n ? "reused" : "not_found", detail: h ? (h.complete ? `Named in ${h.named} of ${h.expected} answers` : "Hook audit not complete") : n ? `${n} AI check${n === 1 ? "" : "s"} from before they paid` : "No hook audit" };
     }, null),
     /* Facts the client stated in their own WhatsApp replies (2026-10-07, whatsappClientFacts.ts) — stored reads only. */
     step<{ read_at: string; facts: unknown }[]>(steps, "whatsapp", async () => {
@@ -186,7 +193,7 @@ export async function loadIntakeSources(service: Service, leadId: string): Promi
     hookAudit: hook ? { business_type: hook.trade, location_text: hook.town } : null,
     socials, whatsappReads,
   };
-  return { rows, lead: L, onboardingAll, crawlRow: crawlSiteOk ? crawlRow : null, crawlJob, hook, handoffSend, steps };
+  return { rows, lead: L, onboardingAll, crawlRow: crawlSiteOk ? crawlRow : null, crawlJob, hook, earlier, handoffSend, steps };
 }
 
 function sameHost(a: string, b: string): boolean {
@@ -480,7 +487,7 @@ export interface IntakeView {
   client: { onboarding_status: string | null; source: string | null; answers: { label: string; value: string }[]; agreement: { version: string | null; signed_at: string | null; signer: string | null; role: string | null } | null;
     /** The client's WhatsApp answer differs from a value Paul confirmed (never applied — his value stands). */
     whatsapp_review: { field: string; label: string; confirmed: string; whatsapp: string }[] };
-  found: { crawl: CrawlFacts | null; crawl_job: Loaded["crawlJob"]; hook: HookSummary | null; content_reuse: ContentReuse; website_manager: string | null; website_platform: string | null };
+  found: { crawl: CrawlFacts | null; crawl_job: Loaded["crawlJob"]; hook: HookSummary | null; earlier: EarlierAudit[]; content_reuse: ContentReuse; website_manager: string | null; website_platform: string | null };
 }
 
 export async function intakeView(service: Service, leadId: string): Promise<IntakeView | null> {
@@ -492,7 +499,9 @@ export async function intakeView(service: Service, leadId: string): Promise<Inta
   const rec = (recRes?.data ?? null) as IntakeRecord | null;
   const profile = mergeClientProfile(intakeCandidates(loaded.rows), cleanOverrides(rec?.overrides));
   const route = routeOf(loaded);
-  const steps = rec?.steps?.length ? rec.steps : loaded.steps;
+  /* The audit step is re-read on every view, never the stored line: a client paid before 2026-12-03 has "No hook audit" saved. */
+  const liveAudit = loaded.steps.find((s) => s.key === "hook_audit" && s.status !== "failed");
+  const steps = rec?.steps?.length ? rec.steps.map((s) => (s.key === "hook_audit" && liveAudit ? liveAudit : s)) : loaded.steps;
   const summary = intakeSummary(profile, steps, route);
   const ob = loaded.rows.onboarding;
   const ag = loaded.rows.agreement;
@@ -525,7 +534,7 @@ export async function intakeView(service: Service, leadId: string): Promise<Inta
       whatsapp_review: whatsappReviewNotes(profile),
     },
     found: {
-      crawl: crawlFacts(loaded.crawlRow), crawl_job: loaded.crawlJob, hook: loaded.hook,
+      crawl: crawlFacts(loaded.crawlRow), crawl_job: loaded.crawlJob, hook: loaded.hook, earlier: loaded.earlier,
       content_reuse: contentReuse({ quickCloseRights: qc.rights, siteRights: ob?.site_rights }),
       website_manager: (ob?.website_manager as string | null) ?? null, website_platform: (ob?.website_platform as string | null) ?? null,
     },

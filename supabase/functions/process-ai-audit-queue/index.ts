@@ -26,6 +26,7 @@ import {
 import { runSeoScanCore } from "../_shared/enrichment/seo-scan-core.ts";
 import { refreshApifyUsage } from "../_shared/enrichment/apify-usage.ts";
 import { advanceBaseline, sweepStalledBaselines, ensureBaselinesForPaidOnboardings, fireDueRemeasures } from "../_shared/audit-baseline.ts";
+import { linkPresaleBaselines, presaleSweepDue } from "../_shared/presale-baseline.ts";
 import { maybeSendFreeCheckResult } from "../_shared/free-check-result.ts";
 import { maybeSendRemeasureResults, resultsSweepDue, sweepUnsentRemeasureResults } from "../_shared/remeasure-results.ts";
 import { toWhatsAppNumber } from "../_shared/whatsapp-send.ts";
@@ -302,6 +303,15 @@ Deno.serve(async (req) => {
       await fireDueRemeasures(service);
     } catch (e) {
       console.error("[process-ai-audit-queue] day-28 replay tick failed:", e instanceof Error ? e.message : String(e));
+    }
+
+    // 0a4b) A FULL BASELINE RUN BEFORE THEY PAID becomes the approved one (2026-12-03, presale-baseline.ts). Database only: nothing is asked.
+    if (presaleSweepDue(Date.now())) {
+      try {
+        await linkPresaleBaselines(service);
+      } catch (e) {
+        console.error("[process-ai-audit-queue] pre-sale baseline link failed:", e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e));
+      }
     }
 
     // 0a5) HELD FOUR-WEEK RESULTS (2026-10-04, C-10). A result held at finalisation (copy not approved,

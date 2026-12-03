@@ -82,6 +82,8 @@ export interface BaselineContract {
    *  audit and has since asked for Huntingdon, St Neots and Peterborough. Recorded so nobody has to
    *  remember that the refund test lives in a different town from the delivery areas. */
   scoredTown?: string | null;
+  /** The baseline was measured BEFORE they paid and its stored answers copied in (2026-12-03, earlierAudits.ts). */
+  adoptedFrom?: { audit_id: string; measured_at: string };
   createdAt: string;
 }
 
