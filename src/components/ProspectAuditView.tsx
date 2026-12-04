@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { mayForceRecrawl } from '@/lib/prospectCrawl';
 import type { HookOverview, HookResult, HookScore } from '@/lib/hookScore';
+import { FIRMS_UNREAD_TEXT } from '@/lib/firmReadIds';
 import { AI_OVERVIEW_LABEL, AI_OVERVIEW_NOT_SCORED, NO_OVERVIEW_DETAIL, OVERVIEW_NO_NAMES_TEXT, overviewStatusWord, overviewTally } from '@/lib/aiOverview';
 import { AiOverviewChip } from '@/components/AiOverviewChip';
 import { AUDIT_SEVERITY_LABELS, groupFindings, severityCounts, type AuditFinding, type AuditSeverity, type SiteAudit } from '@/lib/siteAudit';
@@ -196,6 +197,7 @@ function AiResult({ r, rivalsWithheld }: { r: HookResult; rivalsWithheld: boolea
         <ToneChip tone={pill} icon={pillIcon} dot={!pillIcon}>{word}</ToneChip>
         {r.status === 'not_named' && (rivalsWithheld ? <span className="italic text-muted-foreground">names withheld (competitor list failed cleaning)</span>
           : r.competitors.length ? <span className="break-words">Named instead: <b>{r.competitors.slice(0, 5).join(', ')}</b></span>
+          : r.firmsUnread ? <span className="italic text-amber-700 dark:text-amber-400" data-testid="pa-firms-unread">{FIRMS_UNREAD_TEXT}</span>
           : <span className="italic text-muted-foreground">no competitor names extracted</span>)}
       </p>
       {cites.length > 0 && (
@@ -235,6 +237,7 @@ function OverviewResult({ o, rivalsWithheld }: { o: HookOverview; rivalsWithheld
         {o.state === 'not_shown' && <span className="text-muted-foreground">{NO_OVERVIEW_DETAIL}</span>}
         {o.state === 'shown' && !o.named && (rivalsWithheld ? <span className="italic text-muted-foreground">names withheld (competitor list failed cleaning)</span>
           : o.competitors.length ? <span className="break-words">Named instead: <b>{o.competitors.slice(0, 5).join(', ')}</b></span>
+          : o.firmsUnread ? <span className="italic text-amber-700 dark:text-amber-400" data-testid="pa-firms-unread">{FIRMS_UNREAD_TEXT}</span>
           : <span className="text-muted-foreground" data-testid="pa-overview-no-names">{OVERVIEW_NO_NAMES_TEXT}</span>)}
       </p>
       {o.state === 'shown' && o.citations.length > 0 && (

@@ -284,6 +284,9 @@ export interface HookResult {
    *  cited is not being named, and nothing scores on it. Added 2026-10-05 (the detailed audit view);
    *  empty when the answer is not valid or carried none. */
   citations?: Array<{ title: string; url: string }>;
+  /** The answer is stored but the firm-reading step never read it (no `firms_read` mark on an audit that carries
+   *  those marks). Display only, set by auditScore.ts markFirmsUnread — never here, never in the score. 2026-12-04. */
+  firmsUnread?: boolean;
 }
 
 export interface HookEngineTally {
@@ -358,6 +361,8 @@ export interface HookScored {
 export interface HookOverview extends AiOverviewView {
   questionIndex: number;
   question: string;
+  /** As HookResult.firmsUnread, for the Google AI answer. */
+  firmsUnread?: boolean;
 }
 
 export interface HookScoreRow {
@@ -447,8 +452,7 @@ export function scoreHookRun(state: unknown, rows: readonly HookScoreRow[], ctx:
         questionIndex, question, engine, label, status,
         competitors: ctx.cleanCompetitors ? ctx.cleanCompetitors(raw) : raw,
         answerExcerpt: valid ? String((cell as { answer_text: string }).answer_text).trim().slice(0, 600) : '',
-        citations: valid ? citationList((cell as { citations?: unknown }).citations) : [],
-      });
+        citations: valid ? citationList((cell as { citations?: unknown }).citations) : [],      });
     }
     /* Every question gets an overview entry (2026-10-19): the chip is always drawn; an audit that holds
        nothing about the overview reads 'not_recorded', never "not shown". */
@@ -457,8 +461,7 @@ export function scoreHookRun(state: unknown, rows: readonly HookScoreRow[], ctx:
       overviews.push({
         ...ov, questionIndex, question,
         citations: citationList(ov.citations),
-        competitors: ctx.cleanCompetitors ? ctx.cleanCompetitors(ov.competitors) : ov.competitors,
-      });
+        competitors: ctx.cleanCompetitors ? ctx.cleanCompetitors(ov.competitors) : ov.competitors,      });
     }
   });
 

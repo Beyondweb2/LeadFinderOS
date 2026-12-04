@@ -9,6 +9,7 @@ import { nameIsTextJudgeable, nameMatches } from "../../../src/lib/nameMatch.ts"
 import { AI_OVERVIEW_ENGINE, overviewReadableText } from "../../../src/lib/aiOverview.ts";
 import { refusalsIn } from "../../../src/lib/auditAlerts.ts";
 import { alertProviderRefusal } from "../_shared/audit-alerts.ts";
+import { mapModelResults, shortIdsFor } from "../../../src/lib/firmReadIds.ts";
 
 // extract-competitors — AI-judged competitor extraction from a run's ALREADY-STORED answer
 // text (no new Apify scrape). For each engine answer on the run, an OpenAI call reads the
@@ -408,14 +409,21 @@ Deno.serve(async (req) => {
 
     /* One OpenAI call for one batch. Returns the ids it cleaned, or throws with a typed reason.
        Kept as a local closure so it can see OPENAI_API_KEY / businessName without threading them. */
-    const cleanBatch = async (batch: Item[]): Promise<Map<string, string[]>> => {
+    /* ⛔ THE MODEL SEES SHORT IDS ("A1", "A2", …), NEVER THE STORED `<row uuid>::<engine>` (2026-12-04). On a
+       one-question audit the three answers share one uuid and one question, and gpt-4o answered with ONE entry under
+       an id that matched none of them — every retry the same (Caterfix Kitchens, 9xe76f). See src/lib/firmReadIds.ts.
+       Only ids that map back to THIS batch count as read; an unknown id is reported, never counted. */
+    const cleanBatch = async (batch: Item[]): Promise<{ got: Map<string, Extracted>; unknownIds: string[] }> => {
+      const shortIds = shortIdsFor(batch.length);
       const userPrompt =
 `Audited business (never list as a competitor; set self_named for it): ${businessName}
 Location: ${location}
 
 Read each answer below and return the real competitor firms it recommended, per id.
+There are ${batch.length} answers, ids ${shortIds.join(", ")}. Each is a SEPARATE answer from a different AI
+engine, even when the question is the same - return one entry for EVERY id, using the id exactly as written.
 
-${batch.map((it) => `[id: ${it.id}] engine: ${it.label} — question: "${it.question}"
+${batch.map((it, i) => `[id: ${shortIds[i]}] engine: ${it.label} — question: "${it.question}"
 """
 ${it.answer}
 """`).join("\n\n")}
@@ -453,10 +461,8 @@ Return one entry per id via return_competitors.`;
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { throw new Error("model_bad_json"); }
       const out = new Map<string, Extracted>();
-      const results = (parsed as Row)?.results;
-      for (const r of Array.isArray(results) ? results : []) {
-        const id = str(r?.id);
-        if (!id) continue;
+      const { matched, unknownIds } = mapModelResults<Row>((parsed as Row)?.results, batch.map((it) => it.id));
+      for (const { id, entry: r } of matched) {
         const { names, selfMatched } = cleanNames(r?.competitors, businessName, { trade: str(audit?.business_type), town: str(audit?.location_text) });
         /* ⛔ EITHER SIGNAL IS A NAMING, and the OR is deliberate. The model is asked to mark the
            business rather than list it, but if it lists it anyway — against the instruction —
@@ -464,7 +470,7 @@ Return one entry per id via return_competitors.`;
            `false` with no self entry is a "no". */
         out.set(id, { names, selfNamed: r?.self_named === true || selfMatched });
       }
-      return out;
+      return { got: out, unknownIds };
     };
 
     /* Run the batches SEQUENTIALLY. Deliberate: concurrent calls on a big run are the fastest way
@@ -489,10 +495,20 @@ Return one entry per id via return_competitors.`;
       let lastError = '';
       for (let attempt = 1; attempt <= CLEAN_ATTEMPTS && pending.length > 0; attempt++) {
         try {
-          const got = await cleanBatch(pending);
-          for (const [k, v] of got) byId.set(k, v);
-          pending = pending.filter((it) => !got.has(it.id));
-          lastError = pending.length ? `model omitted ${pending.length} of ${batchSize} ids` : '';
+          /* LAST ATTEMPT = ONE ANSWER PER CALL (2026-12-04). If the model still will not return every id from a
+             batch, ask about each missing answer on its own: an ask with one id cannot be merged or skipped. A few
+             pence on the rare run that needs it, instead of a report with unread answers. */
+          const groups = attempt === CLEAN_ATTEMPTS && pending.length > 1 ? pending.map((it) => [it]) : [pending];
+          const unknown: string[] = [];
+          for (const group of groups) {
+            const { got, unknownIds } = await cleanBatch(group);
+            for (const [k, v] of got) byId.set(k, v);
+            unknown.push(...unknownIds);
+          }
+          pending = pending.filter((it) => !byId.has(it.id));
+          lastError = pending.length
+            ? `model omitted ${pending.length} of ${batchSize} ids${unknown.length ? ` (returned unknown id ${unknown.slice(0, 3).join(", ")})` : ""}`
+            : '';
         } catch (e) {
           lastError = e instanceof Error ? e.message : String(e);
           console.error(`[extract-competitors] batch ${batchNo} attempt ${attempt} failed for run ${runId}: ${lastError}`);

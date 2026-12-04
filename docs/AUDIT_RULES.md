@@ -246,3 +246,17 @@ The old audit and its link are untouched.
   cost caps, at most 3 starts per run. Folded onto run 1 (`results.named_recheck`: kept / dropped / unanswered); drops go
   to Paul's bell. The public renderer refuses it.
 - Moments: new baseline copy `868qnr` (from `hms2vc`, stored answers, business_address "Co. Mayo"); `hms2vc` still works.
+
+## Firm reading: short ids (2026-12-04, fix/audit-firm-reading)
+
+- Cause: extract-competitors showed the model each answer's stored id (`<queue row uuid>::<engine>`). On a one-question
+  audit all three answers share one uuid and one question; gpt-4o returned ONE entry under an id matching none of them,
+  every retry (temperature 0). The ghost entry was counted, so the receipt said "1 cleaned" while all three answers stayed
+  unread (Caterfix Kitchens `9xe76f`, run `0f87aa60…`; also one run on 2026-11-23; 2 of ~240 runs in 14 days).
+- Fix: the model sees `A1`, `A2`, … (`src/lib/firmReadIds.ts`); only ids that map back to the batch count; unknown ids go in
+  the receipt's error. The last of the 3 attempts reads each missing answer in its own call.
+- Screens: an answered cell without `firms_read` on an audit made from `AUDIT_RULES_V3_FROM` shows "firms not read yet …
+  not none named" (amber) instead of "no competitor names extracted" (`markFirmsUnread` in `auditScore.ts`; display only,
+  scores untouched). The report's own "Audit incomplete / Couldn't measure" rule (v3) is unchanged.
+- Old failed runs are NOT re-read automatically (the retry sweep had already given up on them). To re-read one: POST
+  `{runId}` to extract-competitors (see the memory note on CRON_SECRET), ~3p for a one-question audit.

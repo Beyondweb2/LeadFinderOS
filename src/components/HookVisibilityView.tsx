@@ -7,6 +7,7 @@ import { AiOverviewChip } from '@/components/AiOverviewChip';
 import { useToast } from '@/hooks/use-toast';
 import { staffPreviewUrl } from '@/lib/reportShare';
 import { cn } from '@/lib/utils';
+import { FIRMS_UNREAD_TEXT } from '@/lib/firmReadIds';
 import { percentTone, scoreTone, SCORE_TONE_CLASS } from '@/lib/scoreTone';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -177,8 +178,9 @@ function OverviewPill({ o }: { o: HookScore['overviews'][number] }) {
   );
 }
 
-function NamedInstead({ names, rivalsWithheld }: { names: string[]; rivalsWithheld: boolean }) {
+function NamedInstead({ names, rivalsWithheld, firmsUnread }: { names: string[]; rivalsWithheld: boolean; firmsUnread?: boolean }) {
   if (rivalsWithheld) return <span className="italic text-muted-foreground">names withheld (this run’s competitor list failed cleaning)</span>;
+  if (!names.length && firmsUnread) return <span className="italic text-amber-700 dark:text-amber-400" data-testid="hook-firms-unread">{FIRMS_UNREAD_TEXT}</span>;
   if (!names.length) return <span className="italic text-muted-foreground">no competitor names extracted for this answer</span>;
   return <span className="font-medium">{names.slice(0, NAMED_INSTEAD_MAX).join(', ')}</span>;
 }
@@ -237,7 +239,7 @@ function Details({ score, rivalsWithheld, legacy, issues }: { score: HookScore; 
                       <div key={r.engine}>
                         <p className="font-semibold">{r.label} <span className={cn('font-bold', r.status === 'named' ? 'text-green-700 dark:text-green-400' : r.status === 'not_named' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')}>{hookStatusWord(r.status)}</span></p>
                         {r.status === 'not_named' && (
-                          <p className="break-words"><span className="text-muted-foreground">Named instead: </span><NamedInstead names={r.competitors} rivalsWithheld={rivalsWithheld} /></p>
+                          <p className="break-words"><span className="text-muted-foreground">Named instead: </span><NamedInstead names={r.competitors} rivalsWithheld={rivalsWithheld} firmsUnread={r.firmsUnread} /></p>
                         )}
                         {r.answerExcerpt && <p className="line-clamp-4 break-words text-muted-foreground">{r.answerExcerpt}</p>}
                       </div>
@@ -246,8 +248,8 @@ function Details({ score, rivalsWithheld, legacy, issues }: { score: HookScore; 
                       <div data-testid="hook-overview-detail">
                         <p className="font-semibold">{AI_OVERVIEW_LABEL} <span className="font-bold text-muted-foreground">{overviewStatusWord(overviewOf(qi)!).toUpperCase()}</span> <span className="font-normal text-muted-foreground">({overviewScoreNote(overviewOf(qi)!.state, score.scored.googleAi.inScore)})</span></p>
                         {overviewOf(qi)!.state === 'not_shown' && <p className="text-muted-foreground">{NO_OVERVIEW_DETAIL}</p>}
-                        {overviewOf(qi)!.state === 'shown' && !overviewOf(qi)!.named && (rivalsWithheld || overviewOf(qi)!.competitors.length
-                          ? <p className="break-words"><span className="text-muted-foreground">Named instead: </span><NamedInstead names={overviewOf(qi)!.competitors} rivalsWithheld={rivalsWithheld} /></p>
+                        {overviewOf(qi)!.state === 'shown' && !overviewOf(qi)!.named && (rivalsWithheld || overviewOf(qi)!.competitors.length || overviewOf(qi)!.firmsUnread
+                          ? <p className="break-words"><span className="text-muted-foreground">Named instead: </span><NamedInstead names={overviewOf(qi)!.competitors} rivalsWithheld={rivalsWithheld} firmsUnread={overviewOf(qi)!.firmsUnread} /></p>
                           : <p className="text-muted-foreground" data-testid="hook-overview-no-names">{OVERVIEW_NO_NAMES_TEXT}</p>)}
                         {overviewOf(qi)!.state === 'shown' && overviewOf(qi)!.answerText && <p className="line-clamp-4 break-words text-muted-foreground">{overviewOf(qi)!.answerText}{overviewOf(qi)!.truncated ? ' …' : ''}</p>}
                       </div>

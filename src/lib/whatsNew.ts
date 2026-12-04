@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-04-audit-firm-reading', date: '2026-12-04', title: 'AI audits: the step that reads competitor names no longer skips short audits', audience: 'admin',
+    body: 'On a one-question audit the step that reads the AI answers for competitor names could skip all of them and still look finished, so the audit said "no competitor names extracted". It now reads every answer, and an answer it could not read says so instead of looking like "none named".',
+    report: {
+      added: ['An answer whose competitor names were not read now says "firms not read yet … not none named" in amber, on the audit window and the hook card.'],
+      changed: ['The name-reading step labels each answer with a short tag the AI cannot mix up, and on its last try reads any missing answer on its own.'],
+      removed: [],
+      effect: 'New audits get their competitor names read even when they ask a single question. Scores, verdicts and existing reports are unchanged; the audits that already failed this way (2 in the last two weeks) can be re-read on request.',
+    } },
   { id: '2026-12-04-uk-daily-limit', date: '2026-12-04', title: 'WhatsApp queue: your "WhatsApp a day" setting is now the limit', audience: 'admin',
     body: 'The queue stopped at 200 a day whatever the country setting said, because 200 was fixed in the code. It now uses the number you set for each country (the UK is 400). It still sends at most 30 an hour, at least 2 minutes apart, and never past Meta’s own limit for the number.',
     report: {
