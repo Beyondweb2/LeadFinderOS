@@ -452,7 +452,8 @@ export function scoreHookRun(state: unknown, rows: readonly HookScoreRow[], ctx:
         questionIndex, question, engine, label, status,
         competitors: ctx.cleanCompetitors ? ctx.cleanCompetitors(raw) : raw,
         answerExcerpt: valid ? String((cell as { answer_text: string }).answer_text).trim().slice(0, 600) : '',
-        citations: valid ? citationList((cell as { citations?: unknown }).citations) : [],      });
+        citations: valid ? citationList((cell as { citations?: unknown }).citations) : [],
+      });
     }
     /* Every question gets an overview entry (2026-10-19): the chip is always drawn; an audit that holds
        nothing about the overview reads 'not_recorded', never "not shown". */
@@ -461,7 +462,8 @@ export function scoreHookRun(state: unknown, rows: readonly HookScoreRow[], ctx:
       overviews.push({
         ...ov, questionIndex, question,
         citations: citationList(ov.citations),
-        competitors: ctx.cleanCompetitors ? ctx.cleanCompetitors(ov.competitors) : ov.competitors,      });
+        competitors: ctx.cleanCompetitors ? ctx.cleanCompetitors(ov.competitors) : ov.competitors,
+      });
     }
   });
 
