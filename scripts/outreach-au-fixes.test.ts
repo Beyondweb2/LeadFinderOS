@@ -64,7 +64,7 @@ console.log('3. Australian mobiles can go through the queue, only while Australi
   const q = read('supabase/functions/process-whatsapp-queue/index.ts');
   ok(/const QUEUE_MARKETS: readonly Market\[\] = \["UK", "AU"\];/.test(q), 'the queue\'s markets are the UK and Australia (not Malaysia / Singapore)');
   ok(/if \(heldCountryOff\(countrySettings, rowMarket\(r\)\)\) return false;/.test(q), "Australia's own switch still holds every Australian lead while it is off");
-  ok(/QUEUE_MARKETS\.filter\(\(m\) => channelOn\(countrySettings, m, "whatsapp"\)\)/.test(q), '…and its allowance only counts while it is on');
+  ok(/const queueMarketsNow = QUEUE_MARKETS\.filter\(\(m\) => channelOn\(countrySettings, m, "whatsapp"\) && !restingAbroad\(m, coldNow\[m\]\)\);/.test(q) && /coldAllowanceLeft\(queueMarketsNow\.map\(/.test(q), '…and its allowance only counts while it is on and not resting');
   ok(/windowOpenForDigits\(/.test(q) && /rowMarket\(r\) === "AU" && !rowTz\(r\)/.test(q), "each lead's own state zone; no state = held");
 }
 

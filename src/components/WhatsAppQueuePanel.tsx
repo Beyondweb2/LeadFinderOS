@@ -426,8 +426,9 @@ export function WhatsAppQueuePanel() {
         </TabsList>
       </Tabs>
 
-      {/* 2026-11-23: the number's daily cold limit from its quality rating, what it has sent today and this hour. */}
-      {teamControls && team?.numberCap && <NumberCapLine cap={team.numberCap} />}
+      {/* 2026-11-23: the daily cold limit, what went today and this hour. 2026-12-04: the limit is this tab's country's own
+          "WhatsApp a day" setting (the hour is the whole number's). */}
+      {teamControls && team?.numberCap && <NumberCapLine cap={team.numberCap} country={tabCold} />}
 
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4" data-testid="queue-numbers" data-tab={tab}>
         <div className="min-w-0 rounded-xl bg-muted/40 px-2.5 py-1.5 ring-1 ring-inset ring-border/40">
@@ -618,14 +619,16 @@ export function BatchNote({ batch, className }: { batch: QueueBatch; className?:
   );
 }
 
-/** "Normal limit · daily limit 200 · sent today 12 of 200 · this hour 3 of 20" (2026-11-23 pm). Amber = the safety net's 60. */
-function NumberCapLine({ cap }: { cap: NonNullable<TeamStatus['numberCap']> }) {
+/** "Normal limit · Daily limit 400 · sent today 12 of 400 · this hour 3 of 30": the country's own limit. Amber = the safety net's 60,
+ *  which is the whole number's. An older deploy sends no country counts: the number's are shown. */
+function NumberCapLine({ cap, country }: { cap: NonNullable<TeamStatus['numberCap']>; country?: { used: number; cap: number } | null }) {
   const safety = !!cap.safety;
+  const day = safety || !country ? cap : country;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" data-testid="queue-number-cap" data-safety={safety ? 'on' : 'off'}>
       <ToneChip tone={safety ? 'amber' : 'green'} dot testId="queue-quality-chip">{safety ? 'Safety limit' : 'Normal limit'}</ToneChip>
-      <span className="font-semibold text-foreground/90">Daily limit {cap.cap}</span>
-      <span className="text-muted-foreground">· sent today {cap.used} of {cap.cap}</span>
+      <span className="font-semibold text-foreground/90">Daily limit {day.cap}</span>
+      <span className="text-muted-foreground">· sent today {day.used} of {day.cap}</span>
       <span className="text-muted-foreground">· this hour {cap.lastHour} of {cap.hourMax}</span>
       {cap.safety && <span className="w-full text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid="queue-number-cap-safety">{cap.safety}, so cold WhatsApp is held to {cap.cap} a day.</span>}
       {cap.blocked && <span className="w-full text-[11px] font-medium text-amber-700 dark:text-amber-400" data-testid="queue-number-cap-held">{cap.blocked}</span>}

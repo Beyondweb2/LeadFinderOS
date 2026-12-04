@@ -8,7 +8,7 @@
 
    ⛔ GREEN  → nothing changes.
    ⛔ YELLOW, RED → A WARNING BANNER, no pause (Paul, 2026-11-02). Since 2026-11-23 pm (Paul) the colour sets NO cap: the number
-              sends at most 200 cold a day (20 an hour), and 60 when Meta lowers the tier, flags the number, or the reading cannot be
+              sends at most the countries' own daily caps (30 an hour), and 60 when Meta lowers the tier, flags the number, or the reading cannot be
               read (src/lib/whatsappQualityCap.ts, asked through the cold guard). What stops everything is still the tripwire below.
    ⛔ TRIPWIRE → the stored tier DROPS, or Meta says the number is FLAGGED / RESTRICTED / BANNED or cannot send: ALL cold WhatsApp
               stops (whatsapp_outreach_state.cold_stop_at, src/lib/whatsappColdGuard.ts) until a person clears it. Latched on the
@@ -81,11 +81,11 @@ export function healthVerdict(h: StoredHealth | null | undefined, now: Date = ne
   }
   if (rating === 'RED') {
     return { state: 'red', rating, tier,
-      limitText: 'Meta rates the number RED. Cold WhatsApp keeps to 200 a day (at most 20 an hour); Meta lowering the tier or flagging the number drops it to 60, and restricting it stops all cold WhatsApp.' };
+      limitText: 'Meta rates the number RED. Cold WhatsApp keeps to each country’s own daily limit (at most 30 an hour); Meta lowering the tier or flagging the number drops it to 60, and restricting it stops all cold WhatsApp.' };
   }
   if (rating === 'YELLOW') {
     return { state: 'yellow', rating, tier,
-      limitText: 'Meta rates the number YELLOW. Cold WhatsApp keeps to 200 a day (at most 20 an hour).' };
+      limitText: 'Meta rates the number YELLOW. Cold WhatsApp keeps to each country’s own daily limit (at most 30 an hour).' };
   }
   return { state: 'green', rating, tier, limitText: null };
 }

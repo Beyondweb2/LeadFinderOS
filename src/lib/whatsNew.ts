@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-04-uk-daily-limit', date: '2026-12-04', title: 'WhatsApp queue: your "WhatsApp a day" setting is now the limit', audience: 'admin',
+    body: 'The queue stopped at 200 a day whatever the country setting said, because 200 was fixed in the code. It now uses the number you set for each country (the UK is 400). It still sends at most 30 an hour, at least 2 minutes apart, and never past Meta’s own limit for the number.',
+    report: {
+      added: [],
+      changed: ['Daily limit on the WhatsApp queue: the setting of the country whose tab is open.', 'One country’s messages no longer use up another country’s limit.'],
+      removed: ['The fixed 200 a day.'],
+      effect: 'The UK can send up to 400 a day when that many are queued. At 30 an hour from 07:00 to 21:30, about 435 is the most a day can hold. Send order, hours, country switches and the safety limit of 60 are unchanged.',
+    } },
   { id: '2026-12-03-earlier-audits', date: '2026-12-03', title: 'Paid clients: the audits you ran before they paid now show', audience: 'admin',
     body: 'A client who arrives with AI audits now has them listed on their page, with the date, how many questions and how often they were named. The page used to say "No hook audit on file" unless the audit was the short three-question one. If a full baseline (20 questions, three runs, ChatGPT and Gemini) was run before they paid, it becomes their baseline and nothing is asked again. It counts from the day you confirm their access, so the four weeks and the first monthly payment still start then. If some of its questions are about work the client has since told us to leave out, the page shows you which ones and waits for you.',
     report: {

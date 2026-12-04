@@ -10,7 +10,8 @@
       1. COLD STOP   — the stored tier dropped, or Meta flagged / restricted the number: ALL cold WhatsApp stops until a person
                        clears it. RED alone is not a stop. Since 2026-11-23 the rating sets the NUMBER's daily cap (2b below).
       2. COOL-DOWN   — a country whose sends failed in a pattern rests COOLDOWN_HOURS, then starts again by itself with a probe.
-      2b. NUMBER CAP — 2026-11-23 pm (Paul): the whole number sends at most 200 cold a day, never more than COLD_HOURLY_MAX (20) in any
+      2b. NUMBER CAP — 2026-12-04 (Paul): the whole number sends at most what the switched-on countries' caps add up to (never above
+                       Meta's tier; the fixed 200 is gone, it overrode the UK setting), never more than COLD_HOURLY_MAX (30) in any
                        hour; 60 a day when Meta lowered the tier or flagged the number, or the reading is unreadable
                        (src/lib/whatsappQualityCap.ts). The quality colour sets no cap any more.
       3. COUNTRY CAP — every country has its OWN daily count and cap, on its own local day. No country draws on another's: there is
@@ -24,7 +25,7 @@
       (src/lib/countryAutoPause.ts). A send the webhook has not settled on the lead yet is treated as not settled.
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import { isColdOutreachTemplate } from './coldOutreach.ts';
-import { localDayStartUtc, MARKET_NAME, windowForMarket, type CountrySetting, type CountrySettings, type Market } from './outreachMarkets.ts';
+import { channelOn, localDayStartUtc, MARKETS, MARKET_NAME, windowForMarket, type CountrySetting, type CountrySettings, type Market } from './outreachMarkets.ts';
 import { COLD_HOURLY_MAX, hourCapRetryAt, numberCapWord, numberDailyCap, tierRoomLeft, type NumberMeta } from './whatsappQualityCap.ts';
 import type { HealthState } from './whatsappNumberHealth.ts';
 
@@ -187,12 +188,18 @@ export function teamColdCount(sends: readonly ColdSendRow[], now: Date = new Dat
   return sends.filter((r) => atOrAfter(r, dayStart)).length;
 }
 
-/** The whole number's cold allowance (2026-11-23 pm): today's count against 200 (60 under the safety net), the last hour against
+/** The "WhatsApp a day" settings of the countries that are switched on, added up. No settings = the defaults (the UK alone). */
+export function countryCapsOnTotal(settings: CountrySettings | null | undefined): number {
+  return MARKETS.filter((m) => channelOn(settings, m, 'whatsapp')).reduce((n, m) => n + countryColdCap(m, settings?.[m]), 0);
+}
+
+/** The whole number's cold allowance (2026-11-23 pm): today's count against the switched-on countries' caps
+ *  added up (2026-12-04; 60 under the safety net), the last hour against
  *  COLD_HOURLY_MAX. `rating` is the words for the limit (kept under its old name for the screens). */
 export interface NumberColdState { used: number; cap: number; rating: string; safety: string | null; lastHour: number; hourMax: number; left: number;
   block: null | { code: 'quality_cap' | 'hour_cap'; reason: string; retryAt: Date } }
-export function numberColdState(facts: Pick<ColdFacts, 'sends' | 'meta'>, now: Date = new Date()): NumberColdState {
-  const v = numberDailyCap(facts.meta, now);
+export function numberColdState(facts: Pick<ColdFacts, 'sends' | 'meta' | 'settings'>, now: Date = new Date()): NumberColdState {
+  const v = numberDailyCap(facts.meta, countryCapsOnTotal(facts.settings), now);
   const cap = v.cap;
   const rating = numberCapWord(v);
   const used = teamColdCount(facts.sends, now);
@@ -234,7 +241,9 @@ export function coldVerdict(market: Market, facts: ColdFacts, now: Date = new Da
   if (facts.stopReason) {
     return { go: false, code: 'cold_stopped', reason: `All cold WhatsApp is stopped: ${facts.stopReason}`, retryAt: null, used, cap };
   }
-  if (numberState.block) {
+  /* 2026-12-04: with one country on, its cap IS the number's: say the country's own cap is used, not "the number's limit". */
+  const ownCapUsed = !numberState.safety && used >= cap && !inCooldown(s, now);
+  if (numberState.block && !ownCapUsed) {
     return { go: false, code: numberState.block.code, reason: numberState.block.reason, retryAt: numberState.block.retryAt, used, cap };
   }
   if (inCooldown(s, now)) {
@@ -259,6 +268,12 @@ export function coldVerdict(market: Market, facts: ColdFacts, now: Date = new Da
       reason: `The first ${PROBE_SIZE} sends to ${name} went. The rest wait for Meta's delivery reports.` };
   }
   return { go: true, probing: probe.state === 'probing', used, cap };
+}
+
+/** Is a country abroad resting (a 24-hour cool-down)? Its cap is not part of what the queue can send today. The UK's rest is an hour,
+ *  so the UK's allowance always counts. */
+export function restingAbroad(market: Market, v: ColdVerdict | null | undefined): boolean {
+  return market !== 'UK' && v?.go === false && v.code === 'cooldown';
 }
 
 /** What is left today across the countries given (the ones switched on). The queue's pacing spreads this over the day. An absent
