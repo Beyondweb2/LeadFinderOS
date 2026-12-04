@@ -19,12 +19,20 @@
    Pure and edge-reachable: relative imports with explicit .ts, no Deno, no DOM.
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import { auditKind, type AuditKindRow } from './auditKind.ts';
-import { scoringMethodFor, type ScoringMethod } from './aiOverview.ts';
+import { AI_OVERVIEW_ENGINE, scoringMethodFor, type ScoringMethod } from './aiOverview.ts';
 import { assessCompetitorCleanliness, collectCompetitorNames, countAnsweredCells, isProvableJunkName } from './competitorCleaning.ts';
 import { excludeSelfRivals } from './rivalHook.ts';
 import { nameMatches } from './nameMatch.ts';
 import { scoreHookRun, type HookScore, type HookScoreRow } from './hookScore.ts';
 import { namedShareOf } from './namedShareRule.ts';
+import { AUDIT_RULES_V3_FROM } from './auditVerdict.ts';
+
+/** True when the audit was made after extract-competitors began marking each answer it read (`firms_read`), so a
+ *  missing mark really means "not read". Older audits never carry the mark and are left exactly as they were. */
+export function firmsMarkedFor(createdAt: string | null | undefined): boolean {
+  const t = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(t) && t >= Date.parse(AUDIT_RULES_V3_FROM);
+}
 
 export interface HookCardAudit extends AuditKindRow {
   id: string;
@@ -97,7 +105,25 @@ export function scoreHookAuditForCard(input: {
     scoringMethod: scoringMethodFor(input.audit.created_at ?? null),
     cleanCompetitors: (names) => rivalsWithheld ? [] : excludeSelfRivals(names.filter((n) => !isProvableJunkName(n)), business, nameMatches),
   });
-  return { score, rivalsWithheld };
+  return { score: firmsMarkedFor(input.audit.created_at ?? null) ? markFirmsUnread(score, input.rows) : score, rivalsWithheld };
+}
+
+/** Flag each answered cell the firm-reading step never read (no `firms_read`), so a screen says "not read" instead of
+ *  "no competitor names extracted" (fix/audit-firm-reading, 2026-12-04). DISPLAY ONLY: statuses, tallies and the
+ *  score are returned untouched. Call only for audits that carry the marks (firmsMarkedFor). */
+export function markFirmsUnread(score: HookScore, rows: readonly HookScoreRow[]): HookScore {
+  const cellsOf = (question: string): Record<string, unknown> | null => {
+    const row = rows.find((r) => (r.question ?? '').trim().toLowerCase() === question.trim().toLowerCase());
+    return row?.status === 'done' && row.result && typeof row.result === 'object' ? row.result as Record<string, unknown> : null;
+  };
+  const unread = (cells: Record<string, unknown> | null, engine: string) =>
+    !!cells && (cells[engine] as { firms_read?: unknown } | undefined)?.firms_read !== true;
+  const mark = <T extends object>(item: T, on: boolean): T => (on ? { ...item, firmsUnread: true } : item);
+  return {
+    ...score,
+    results: score.results.map((r) => mark(r, (r.status === 'named' || r.status === 'not_named') && unread(cellsOf(r.question), r.engine))),
+    overviews: score.overviews.map((o) => mark(o, o.state === 'shown' && unread(cellsOf(o.question), AI_OVERVIEW_ENGINE))),
+  };
 }
 
 /* ── the stored score (ai_audit_runs.hook_score) ─────────────────────────────────────────────────── */

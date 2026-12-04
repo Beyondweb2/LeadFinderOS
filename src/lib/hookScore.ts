@@ -284,6 +284,9 @@ export interface HookResult {
    *  cited is not being named, and nothing scores on it. Added 2026-10-05 (the detailed audit view);
    *  empty when the answer is not valid or carried none. */
   citations?: Array<{ title: string; url: string }>;
+  /** The answer is stored but the firm-reading step never read it (no `firms_read` mark on an audit that carries
+   *  those marks). Display only, set by auditScore.ts markFirmsUnread — never here, never in the score. 2026-12-04. */
+  firmsUnread?: boolean;
 }
 
 export interface HookEngineTally {
@@ -358,6 +361,8 @@ export interface HookScored {
 export interface HookOverview extends AiOverviewView {
   questionIndex: number;
   question: string;
+  /** As HookResult.firmsUnread, for the Google AI answer. */
+  firmsUnread?: boolean;
 }
 
 export interface HookScoreRow {
