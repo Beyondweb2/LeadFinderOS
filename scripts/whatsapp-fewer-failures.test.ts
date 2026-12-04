@@ -1,10 +1,10 @@
 /* FEWER FAILED WHATSAPP SENDS (2026-11-23, docs/whatsapp-fewer-failures.md). The quality cap, 15 an hour, one strike, the
    number-type hold and the UK-only queue. Pure rules plus source wiring. Nothing here can message anyone. */
 import { readFileSync } from 'node:fs';
-import { COLD_HOURLY_MAX, COLD_MIN_GAP_MIN, NUMBER_DAILY_COLD_CAP, SAFETY_DAILY_COLD_CAP, hourCapRetryAt, metaSafetyReason, numberDailyCap, safetyNetEmail } from '../src/lib/whatsappQualityCap.ts';
+import { COLD_HOURLY_MAX, COLD_MIN_GAP_MIN, SAFETY_DAILY_COLD_CAP, hourCapRetryAt, metaSafetyReason, numberDailyCap, safetyNetEmail } from '../src/lib/whatsappQualityCap.ts';
 import { FAILURE_RUN_PAUSE, currentFailureRun, failureRunWindows, insideFailureRun, strikeSinceAfterRuns } from '../src/lib/whatsappPace.ts';
 import { REFUSAL_RUN_PAUSE, queuePauseVerdict } from '../src/lib/queuePauseRules.ts';
-import { coldVerdict, numberColdState, type ColdFacts, type ColdSendRow } from '../src/lib/whatsappColdGuard.ts';
+import { coldVerdict, countryCapsOnTotal, numberColdState, restingAbroad, type ColdFacts, type ColdSendRow } from '../src/lib/whatsappColdGuard.ts';
 import { countrySettingsFrom } from '../src/lib/outreachMarkets.ts';
 import { isStrike, statusAfterStrike, struckOut, NOT_ON_WHATSAPP_CODE, STRIKE_DELIVERY_STATES, PROOF_DELIVERY_STATES, STRIKE_MOVES_STATUSES } from '../src/lib/whatsappOneStrike.ts';
 import { isNewerUkMobileRange, likelihoodRank, likelihoodSendable, whatsAppLikelihood } from '../src/lib/whatsappLikelihood.ts';
@@ -24,29 +24,39 @@ const facts = (sends: ColdSendRow[], health: ColdFacts['health'], meta: ColdFact
 /** n sends spread one every `gap` minutes, the newest `start` minutes ago. */
 const spread = (n: number, gap: number, start = 61) => Array.from({ length: n }, (_, i) => row(start + i * gap));
 
-console.log('the number cap: 200 a day, 60 under the safety net (2026-11-23 pm)');
+console.log('the number cap: what the country settings add up to, 60 under the safety net (2026-12-04)');
 {
-  ok(NUMBER_DAILY_COLD_CAP === 200 && SAFETY_DAILY_COLD_CAP === 60, '200 a day, 60 under the safety net');
-  ok(numberDailyCap(GOOD, NOW).cap === 200 && numberDailyCap(GOOD, NOW).safety === null, 'a normal reading: 200');
+  ok(SAFETY_DAILY_COLD_CAP === 60 && numberDailyCap(GOOD, 400, NOW).cap === 400 && numberDailyCap(GOOD, 400, NOW).safety === null, 'a normal reading: what was set');
   for (const h of ['red', 'yellow', 'green'] as const) {
-    const v59 = coldVerdict('UK', facts(spread(199, 3, 61), h), NOW);
-    ok(v59.go && v59.cap === 200, h + ': the quality colour sets no cap (199 sent, the 200th may go)');
+    const v = coldVerdict('UK', facts(spread(299, 2, 61), h), NOW);
+    ok(v.used < 300 && v.go && v.cap === 300, h + ': the quality colour sets no cap (the UK setting of 300 does)');
   }
-  const at200 = coldVerdict('UK', facts(spread(200, 1, 10), 'red'), NOW);
-  ok(!at200.go && at200.code === 'quality_cap' && at200.used === 200, 'at 200 the number is held for the day');
-  ok(!at200.go && !!at200.retryAt && at200.retryAt.getTime() > NOW.getTime(), '…until tomorrow’s window');
-  ok(numberDailyCap({ ...GOOD, meta_messaging_tier: 'TIER_1K' }, NOW).cap === 60, 'Meta lowered the tier (2K → 1K): 60');
-  ok(numberDailyCap({ ...GOOD, meta_number_status: 'FLAGGED' }, NOW).cap === 60 && numberDailyCap({ ...GOOD, meta_can_send: 'BLOCKED' }, NOW).cap === 60, 'flagged or blocked: 60');
-  ok(numberDailyCap({ ...GOOD, meta_messaging_tier: 'TIER_10K' }, NOW).cap === 200 && numberDailyCap({ ...GOOD, meta_messaging_tier: 'TIER_UNLIMITED' }, NOW).cap === 200, 'a higher tier is never the safety net (and never above 200)');
-  ok(numberDailyCap({ ...GOOD, meta_can_send: 'LIMITED' }, NOW).cap === 200, 'can_send LIMITED alone (the reading since 2 Nov) is not the safety net');
-  ok(numberDailyCap(null, NOW).cap === 60 && numberDailyCap({ ...GOOD, meta_health_ok_at: ago(46) }, NOW).cap === 60, 'no reading or a stale one: 60, never unlimited');
+  /* Paul's live settings on 4 Dec: UK 400, Australia on at 150 (resting), Malaysia and Singapore off. */
+  const live = countrySettingsFrom([
+    { country: 'UK', whatsapp_on: true, whatsapp_daily_cap: 400 }, { country: 'AU', whatsapp_on: true, whatsapp_daily_cap: 150 },
+    { country: 'MY', whatsapp_on: false, whatsapp_daily_cap: 30 }, { country: 'SG', whatsapp_on: false, whatsapp_daily_cap: 150 }] as never);
+  const lateNow = new Date('2026-11-24T21:00:00Z');
+  const lateMeta = { ...GOOD, meta_health_ok_at: lateNow.toISOString() };
+  const day = (n: number, phone = UK) => Array.from({ length: n }, (_, i) => row(0, { phone, created_at: new Date(lateNow.getTime() - (61 + i) * 60_000).toISOString() }));
+  const at = (n: number, more: ColdSendRow[] = []) => coldVerdict('UK', { ...facts([...day(n), ...more], 'green', lateMeta), settings: live }, lateNow);
+  ok(countryCapsOnTotal(live) === 550, 'countries that are off add nothing');
+  ok(at(200).go && at(200).cap === 400, 'UK 400: the 201st goes (it stopped at 200 before)');
+  ok(at(399).go && !at(400).go && at(400).code === 'country_cap', 'the UK stops at exactly its own 400');
+  ok(at(399, day(5, '61400000000')).go, 'Australian sends never come out of the UK’s 400');
+  ok(countryCapsOnTotal(null) === 150, 'settings that cannot be read: the UK default of 150, never unlimited');
+  ok(restingAbroad('AU', { go: false, code: 'cooldown', reason: '', retryAt: null, used: 0, cap: 150 }) && !restingAbroad('UK', { go: false, code: 'cooldown', reason: '', retryAt: null, used: 0, cap: 400 }), 'a resting Australia is left out of today’s allowance; the UK never is');
+  ok(numberDailyCap({ ...GOOD, meta_messaging_tier: 'TIER_1K' }, 400, NOW).cap === 60, 'Meta lowered the tier (2K → 1K): 60');
+  ok(numberDailyCap({ ...GOOD, meta_number_status: 'FLAGGED' }, 400, NOW).cap === 60 && numberDailyCap({ ...GOOD, meta_can_send: 'BLOCKED' }, 400, NOW).cap === 60, 'flagged or blocked: 60');
+  ok(numberDailyCap({ ...GOOD, meta_can_send: 'LIMITED' }, 400, NOW).cap === 400, 'can_send LIMITED alone (the reading since 2 Nov) is not the safety net');
+  ok(numberDailyCap(null, 400, NOW).cap === 60 && numberDailyCap({ ...GOOD, meta_health_ok_at: ago(46) }, 400, NOW).cap === 60, 'no reading or a stale one: 60, never unlimited');
+  ok(numberDailyCap(null, 20, NOW).cap === 20, 'the safety net never raises a lower setting');
   const s60 = coldVerdict('UK', facts(spread(60, 2), 'green', { ...GOOD, meta_messaging_tier: 'TIER_1K' }), NOW);
   ok(!s60.go && s60.cap === 60 && /safety limit/.test(s60.reason), 'under the safety net the 61st waits for tomorrow, and says why');
   ok(metaSafetyReason(GOOD) === null && /lowered the messaging limit/.test(metaSafetyReason({ ...GOOD, meta_messaging_tier: 'TIER_250' }) ?? ''), 'the reason words');
   const mail = safetyNetEmail('Meta lowered the messaging limit to 1,000 new people a day');
-  ok(/dropped to 60 a day/.test(mail.subject) && mail.lines.join(' ').includes('normally 200'), 'the email says 60 now, 200 normally');
+  ok(/dropped to 60 a day/.test(mail.subject) && /normally each country/.test(mail.lines.join(' ')), 'the email says 60 now, the settings normally');
   const s = numberColdState(facts([...spread(10, 2), row(70, { phone: '60123456789' })], 'red'), NOW);
-  ok(s.used === 11 && s.left === 189, 'the number cap counts every country’s cold sends (one number)');
+  ok(s.used === 11 && s.left === 289, 'the number counts every country’s cold sends (one number)');
 }
 
 console.log('30 an hour, at least 2 minutes apart (2026-11-30: 200 in an 8-hour day)');

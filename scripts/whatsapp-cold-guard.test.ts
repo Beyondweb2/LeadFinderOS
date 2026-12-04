@@ -63,13 +63,12 @@ console.log('caps');
   ok(below.go && below.used === 149, 'the UK at 149 of 150 still sends');
   const uk150 = [...uk149, row(40, UK, 'delivered')];
   const atCap = coldVerdict('UK', facts(uk150), NOW);
-  ok(!atCap.go && atCap.code === 'country_cap' && atCap.used === 150 && atCap.cap === 150, 'the UK at 150 is held by its own cap (the number’s is 200)');
+  ok(!atCap.go && atCap.code === 'country_cap' && atCap.used === 150 && atCap.cap === 150, 'the UK at 150 is held by its own cap (the number’s is the UK’s plus Malaysia’s)');
   const atOwnCap = coldVerdict('UK', facts(uk149.slice(0, 100), { settings: countrySettingsFrom([{ country: 'UK', whatsapp_on: true, whatsapp_daily_cap: 100 }] as never) }), NOW);
   ok(!atOwnCap.go && atOwnCap.code === 'country_cap' && atOwnCap.cap === 100, 'a UK cap below the number’s is held by its own cap');
-  ok(coldVerdict('MY', facts(uk150), NOW).go, 'the UK at 150: Malaysia still has room under the number’s 200');
-  const uk200 = Array.from({ length: 200 }, (_, i) => row(70 + i * 2, UK, 'delivered'));
-  const myAfterUk = coldVerdict('MY', facts(uk200), NOW);
-  ok(!myAfterUk.go && myAfterUk.code === 'quality_cap' && myAfterUk.used === 0, '…and once the number has sent 200, Malaysia waits too: one number, one daily cap');
+  ok(coldVerdict('MY', facts(uk150), NOW).go, 'the UK at 150: Malaysia still has its own 30');
+  const my30uk150 = [...uk150, ...Array.from({ length: 30 }, (_, i) => row(70 + i * 2, MY, 'delivered'))];
+  ok(coldVerdict('MY', facts(my30uk150), NOW).go === false && coldVerdict('UK', facts(my30uk150), NOW).go === false, '…and when every country has used its own, nothing goes');
   const sgOwn = coldVerdict('SG', facts(uk150, { settings: settings({}) }), NOW);
   ok(sgOwn.used === 0, 'another country has its own count');
   ok(teamColdCount(facts(uk150).sends, NOW) === 150, 'the display count is the London day');
@@ -160,7 +159,7 @@ console.log('the tripwire');
   const m = coldVerdict('MY', facts([], { stopReason: 'Meta lowered the tier.' }), NOW);
   ok(!m.go && m.code === 'cold_stopped', '…and every other country');
   const red = healthVerdict({ meta_quality_rating: 'RED', meta_health_ok_at: NOW.toISOString() }, NOW);
-  ok(!/paused|halved/.test(red.limitText ?? '') && /200 a day/.test(red.limitText ?? ''), 'RED sets no cap (200 a day) and does not stop');
+  ok(!/paused|halved/.test(red.limitText ?? '') && /each country’s own daily limit/.test(red.limitText ?? ''), 'RED sets no cap and does not stop');
 }
 
 console.log('the opener');

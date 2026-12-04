@@ -117,7 +117,7 @@ console.log('7. wiring');
   const mig = read('supabase/migrations/20261230090000_queue_auto_pause_kind.sql');
   ok(/add column if not exists auto_pause_kind text/.test(mig) && /add column if not exists auto_resume_at timestamptz/.test(mig) && !/drop |update |delete /i.test(mig), 'the migration only adds two columns');
   const lim = read('src/lib/whatsappQualityCap.ts');
-  ok(/NUMBER_DAILY_COLD_CAP = 200/.test(lim) && /COLD_HOURLY_MAX = 30/.test(lim), '200 a day and 30 an hour (2026-11-30)');
+  ok(!/NUMBER_DAILY_COLD_CAP/.test(lim) && /COLD_HOURLY_MAX = 30/.test(lim), 'no fixed daily number in code (2026-12-04), 30 an hour');
 }
 
 if (failures) { console.log(`\n${failures} FAILED`); process.exit(1); }

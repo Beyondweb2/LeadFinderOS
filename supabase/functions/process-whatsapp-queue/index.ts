@@ -8,7 +8,7 @@ import { AU_ZONE_COLUMNS, auLeadTz } from "../../../src/lib/auLeadZone.ts";
 import { NOT_A_MOBILE, NOT_A_MOBILE_REASON, templateDestinationRefusal } from "../../../src/lib/whatsAppDestination.ts";
 import { loadCountrySettings } from "../_shared/country-settings.ts";
 import { applyStrike, claimColdSlot, coldGateFor, loadColdFacts, whatsappStruckOut } from "../_shared/cold-whatsapp-gate.ts";
-import { coldAllowanceLeft, coldVerdict, numberColdState, teamColdCount, type ColdVerdict } from "../../../src/lib/whatsappColdGuard.ts";
+import { coldAllowanceLeft, coldVerdict, numberColdState, restingAbroad, teamColdCount, type ColdVerdict } from "../../../src/lib/whatsappColdGuard.ts";
 import { HIGH_RISK_HELD_WORDS, likelihoodRank, likelihoodSendable, whatsAppLikelihood } from "../../../src/lib/whatsappLikelihood.ts";
 import { STRUCK_OUT_WORDS } from "../../../src/lib/whatsappOneStrike.ts";
 import { isInitialOpener, queueOpenerToSend } from "../../../src/lib/openerVariant.ts";
@@ -912,8 +912,11 @@ Deno.serve(async (req) => {
     /* 2026-11-23: the queue's markets only (QUEUE_MARKETS), and never more than the whole number has left today (the quality cap),
        so the pacing spreads RED's 60 over the day instead of 150 + Malaysia's 30 + Singapore's 150 (22 Nov: 17–20 an hour). */
     const numberCold = coldFacts ? numberColdState(coldFacts) : null;
+    /* ⛔ 2026-12-04 (docs/whatsapp-uk-daily-cap.md): the number's cap is the countries' own settings added up, no fixed 200. A country
+       abroad that is resting (Australia) cannot use its share today, so it is left out: it must not make a used-up UK look open. */
+    const queueMarketsNow = QUEUE_MARKETS.filter((m) => channelOn(countrySettings, m, "whatsapp") && !restingAbroad(m, coldNow[m]));
     const coldLeft = Math.min(
-      coldAllowanceLeft(QUEUE_MARKETS.filter((m) => channelOn(countrySettings, m, "whatsapp")).map((m) => coldNow[m])),
+      coldAllowanceLeft(queueMarketsNow.map((m) => coldNow[m])),
       numberCold ? numberCold.left : 0);
     /* ⛔ 2026-11-30: WHAT WILL REALLY GO TODAY — the queue's depth (sendable-ish: queued, less the unverifiable towns, plus the two
        follow-up lanes), never more than the allowance left. The pace spreads THIS, not the whole allowance, so 184 queued at 07:00
@@ -1065,7 +1068,7 @@ Deno.serve(async (req) => {
       /* 2026-11-23 pm (Paul): per sender, the number's cap, their fair share of it (the senders with something queued take turns,
          so none can starve another; a share one sender does not use goes to the others), what went today and the next send. */
       const withQueue = Math.max(1, [...facts.values()].filter((e) => e.queued > 0).length);
-      const numberCapNow = numberCold ? numberCold.cap : 0;
+      const numberCapNow = numberCold ? Math.min(numberCold.cap, queueMarketsNow.reduce((n, m) => n + (coldNow[m]?.cap ?? 0), 0)) : 0;
       const lineFor = async (k: string) => {
         const e = facts.get(k) ?? { queued: 0, sendable: 0, oldest: null, waiting: 0 };
         const since = stuckSince({ nowMs: Date.now(), shouldBeMoving: !paused && anyWindowOpen && !allCapsUsed && !coldStop, lastSentAt: lastSent.get(k) ?? null, oldestSendableQueuedAt: e.oldest, activeSenders: active, gapMin: gap, windowOpenedAt: windowOpenedTodayIso() });

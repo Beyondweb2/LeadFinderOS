@@ -6,7 +6,7 @@ import {
   PACE_JITTER, PACE_MAX_GAP_MIN, PACE_MIN_GAP_MIN, SEND_DAY_SPREAD_MIN, TICK_SLACK_MS,
   evenPaceGapMin, evenPaceTargetMin, pacingStampMs, sendsLeftToday, spreadMinutes,
 } from '../src/lib/whatsappPace.ts';
-import { COLD_HOURLY_MAX, NUMBER_DAILY_COLD_CAP, numberDailyCap, tierRoomLeft } from '../src/lib/whatsappQualityCap.ts';
+import { COLD_HOURLY_MAX, numberDailyCap, tierRoomLeft } from '../src/lib/whatsappQualityCap.ts';
 import { numberColdState, type ColdSendRow } from '../src/lib/whatsappColdGuard.ts';
 import { AUTO_RESUME_AFTER_MIN, SPIKE_FAILS, SPIKE_WINDOW, autoResumeVerdict, failureSpike, qualityDropPause, queuePauseVerdict, type SendRow } from '../src/lib/queuePauseRules.ts';
 
@@ -86,6 +86,24 @@ console.log('a simulated day: 200 queued at 07:00 are done in about 8 hours, at 
   ok(sentAt.every((s, i) => i === 0 || s - sentAt[i - 1] >= 2), 'never closer than 2 minutes');
 }
 
+console.log('a simulated day at the UK setting of 400: they all fit before 21:30, still at most 30 an hour and 2 minutes apart');
+{
+  const worst = { n: 400, hour: 0, gap: 99 };
+  for (let seed = 1; seed <= 20; seed++) {
+    const rand = seeded(seed);
+    const sentAt: number[] = [];
+    for (let t = 7 * 60, left = 400; left > 0 && t < 21 * 60 + 30;) {
+      sentAt.push(t); left--;
+      t += evenPaceGapMin({ minutesLeftInWindow: 21 * 60 + 30 - t, minutesIntoWindow: t - 7 * 60, toSend: Math.max(1, left) }, rand);
+    }
+    worst.n = Math.min(worst.n, sentAt.length);
+    worst.hour = Math.max(worst.hour, ...sentAt.map((s) => sentAt.filter((x) => x >= s && x < s + 60).length));
+    worst.gap = Math.min(worst.gap, ...sentAt.slice(1).map((s, i) => s - sentAt[i]));
+  }
+  ok(worst.n >= 390, `about 400 go in the window (fewest in 20 days: ${worst.n})`);
+  ok(worst.hour <= COLD_HOURLY_MAX && worst.gap >= 2, `hourly cap and gap kept (worst hour ${worst.hour}, shortest gap ${worst.gap})`);
+}
+
 console.log("what it spreads: the queue's depth, never more than the allowance");
 {
   ok(sendsLeftToday(184, 200) === 184 && sendsLeftToday(500, 200) === 200, 'depth, capped by what the number has left');
@@ -96,11 +114,12 @@ console.log("what it spreads: the queue's depth, never more than the allowance")
 console.log("Meta's tier, read from the stored reading");
 {
   const meta = (tier: string) => ({ meta_messaging_tier: tier, meta_number_status: 'CONNECTED', meta_can_send: 'AVAILABLE', meta_health_ok_at: NOW.toISOString() });
-  ok(numberDailyCap(meta('TIER_2K'), NOW).cap === NUMBER_DAILY_COLD_CAP && numberDailyCap(meta('TIER_2K'), NOW).tierLimit === 2000, 'TIER_2K: 200 a day, Meta allows 2,000');
-  ok(numberDailyCap(meta('TIER_10K'), NOW).cap === 200, 'a higher tier never raises the 200');
-  ok(numberDailyCap(meta('TIER_UNLIMITED'), NOW).cap === 200 && numberDailyCap(meta('TIER_UNLIMITED'), NOW).tierLimit === null, 'unlimited: 200');
-  ok(numberDailyCap(meta('TIER_1K'), NOW).cap === 60, 'a tier below 2K is still the safety net (60), unchanged');
-  ok(numberDailyCap({ ...meta('TIER_2K'), meta_health_ok_at: ago(600) }, NOW).cap === 60, 'no fresh reading: the safety net, never a guess');
+  ok(numberDailyCap(meta('TIER_2K'), 400, NOW).cap === 400 && numberDailyCap(meta('TIER_2K'), 400, NOW).tierLimit === 2000, 'TIER_2K: the 400 that was set, Meta allows 2,000');
+  ok(numberDailyCap(meta('TIER_2K'), 2500, NOW).cap === 2000, 'settings above the tier: never above 2,000');
+  ok(numberDailyCap(meta('TIER_10K'), 400, NOW).cap === 400, 'a higher tier never raises what was set');
+  ok(numberDailyCap(meta('TIER_UNLIMITED'), 400, NOW).cap === 400 && numberDailyCap(meta('TIER_UNLIMITED'), 400, NOW).tierLimit === null, 'unlimited: what was set');
+  ok(numberDailyCap(meta('TIER_1K'), 400, NOW).cap === 60, 'a tier below 2K is still the safety net (60), unchanged');
+  ok(numberDailyCap({ ...meta('TIER_2K'), meta_health_ok_at: ago(600) }, 400, NOW).cap === 60, 'no fresh reading: the safety net, never a guess');
   const times = Array.from({ length: 1990 }, (_, i) => NOW.getTime() - (60 + i * 0.5) * 60_000);
   ok(tierRoomLeft(2000, times, NOW) === 10, "1,990 in the last 24 hours: room for 10");
   ok(tierRoomLeft(null, times, NOW) === null, 'no tier limit: no tier room rule');

@@ -21,7 +21,7 @@ const RUN_WINDOW_DAYS = 30;
 // deno-lint-ignore no-explicit-any
 type Service = any;
 
-/* 2026-11-23: plus the cached Meta reading. Since 23 Nov pm the tier / status / can-send set the number's daily cap (200, or the
+/* 2026-11-23: plus the cached Meta reading. Since 23 Nov pm the tier / status / can-send set the number's daily cap (the countries' caps added up, or the
    safety net's 60: src/lib/whatsappQualityCap.ts); the quality colour only feeds the likelihood hold. */
 const STATE_COLUMNS = "cold_stop_at, cold_stop_reason, cold_gap_until, meta_quality_rating, meta_messaging_tier, meta_health_ok_at, meta_health_checked_at, meta_health_error, meta_number_status, meta_can_send";
 const FAILED = ["failed", "failed_temporary"];

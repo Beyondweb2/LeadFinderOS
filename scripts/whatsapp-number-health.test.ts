@@ -25,11 +25,11 @@ ok(g.state === 'green' && g.limitText === null, 'green changes nothing');
 
 console.log('yellow');
 const y = at('YELLOW');
-ok(y.state === 'yellow' && /200 a day/.test(y.limitText ?? ''), 'yellow: the colour sets no cap, 200 a day (2026-11-23 pm)');
+ok(y.state === 'yellow' && /each country’s own daily limit \(at most 30 an hour\)/.test(y.limitText ?? ''), 'yellow: the colour sets no cap, the countries’ own limits apply');
 
 console.log('red');
 const r = at('RED');
-ok(r.state === 'red' && /200 a day/.test(r.limitText ?? '') && /drops it to 60/.test(r.limitText ?? ''), 'red: 200 a day, 60 if Meta lowers or flags (2026-11-23 pm)');
+ok(r.state === 'red' && /each country’s own daily limit/.test(r.limitText ?? '') && /drops it to 60/.test(r.limitText ?? ''), 'red: the countries’ own limits, 60 if Meta lowers or flags (2026-11-23 pm)');
 /* 2026-11-23 pm: the number's daily cap is src/lib/whatsappQualityCap.ts (scripts/whatsapp-fewer-failures.test.ts). */
 
 console.log('cannot be read');
