@@ -80,6 +80,25 @@ export async function shouldAutoAudit(service: Client, leadId: string): Promise<
     return { fire: false, reason: `repeat check threw: ${e instanceof Error ? e.message : String(e)}` };
   }
 
+  /* GUARD 1b (Paul, 2026-12-05) — ALREADY IN A CHAT AND ALREADY REPORTED: no second audit. A lead who is talking to us on
+     WhatsApp or text and already has a report gets the LATEST report sent in that chat, never a fresh audit and an
+     email. Fails closed like the others. */
+  try {
+    const [wa, sms, prior] = await Promise.all([
+      service.from("whatsapp_messages").select("id").eq("lead_id", leadId).eq("direction", "inbound").limit(1),
+      service.from("sms_messages").select("id").eq("lead_id", leadId).eq("direction", "inbound").limit(1),
+      service.from("ai_audits").select("id").eq("lead_id", leadId).limit(1),
+    ]);
+    const err = wa.error ?? sms.error ?? prior.error;
+    if (err) return { fire: false, reason: `chat/report check failed: ${err.message}` };
+    const inChat = (wa.data ?? []).length > 0 || (sms.data ?? []).length > 0;
+    if (inChat && (prior.data ?? []).length > 0) {
+      return { fire: false, reason: "already in a WhatsApp/text chat with a report on file: send the latest report link in that chat" };
+    }
+  } catch (e) {
+    return { fire: false, reason: `chat/report check threw: ${e instanceof Error ? e.message : String(e)}` };
+  }
+
   /* GUARD 2 — how many free-check audits have fired in the last 24h, across every lead?
      ⚠️ TWO READS RATHER THAN A JOIN, per the house rule (bulk-jobs): a wrong embedded-relationship
      name returns rows with the field silently absent, which here would read as "no audits today"

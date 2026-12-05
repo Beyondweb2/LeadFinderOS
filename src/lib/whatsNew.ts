@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-05-email-bounce-guard', date: '2026-12-05', title: 'Send more info: email only to addresses they gave us, never to a bounced one', audience: 'all',
+    body: 'If they are already chatting with us on WhatsApp or text, Send more info no longer offers email: the report goes in that chat as a link. Email is only for an address they gave us themselves, and never to one that bounced before, has no mail server, or is an obvious typo (like gmial.com).',
+    report: {
+      added: ['A bounce list: any address that ever hard-bounced is never emailed again. Every bounce alert now says what sent the email.'],
+      changed: ['Send more info by email is refused, with the reason, for a lead in a WhatsApp/text chat, for an address found on their website, and for a bounced, mail-less or mistyped address.', 'Free check: a lead already in a chat gets no result email and no second audit if they already have a report; Paul is told to send the link in the chat.'],
+      removed: [],
+      effect: 'Fewer emails that bounce, which protects the email sending reputation. Texts, WhatsApp, client, payment and four-week results emails are unchanged.',
+    } },
   { id: '2026-12-04-audit-firm-reading', date: '2026-12-04', title: 'AI audits: the step that reads competitor names no longer skips short audits', audience: 'admin',
     body: 'On a one-question audit the step that reads the AI answers for competitor names could skip all of them and still look finished, so the audit said "no competitor names extracted". It now reads every answer, and an answer it could not read says so instead of looking like "none named".',
     report: {
