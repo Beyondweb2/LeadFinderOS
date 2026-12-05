@@ -71,6 +71,7 @@ export const FREE_CHECK_TEMPLATE = "free_check_result";
 import { reportPublicUrl } from "../../../src/lib/findableOffer.ts";
 import { shortReportUrl } from "../../../src/lib/reportSlug.ts";
 import { qaSendHold } from "./qa-guard.ts";
+import { chatRefusal, checkEmailSendable, leadHasChat } from "./email-sendable.ts";
 
 const ADMIN_EMAIL = "paul@findable.live";
 /* 🔴 THE SENDER. ON findable.live SINCE 2026-09-02, AND IT TOOK TWO ATTEMPTS TO GET HERE.
@@ -447,8 +448,20 @@ export async function maybeSendFreeCheckResult(
   let emailed = false;
   let providerMessageId: string | null = null;
   let emailError: string | null = null;
+  /* ⛔ 2026-12-05 (Paul): a lead already in a WhatsApp/text chat gets the report IN that chat, never by email; and no email
+     to an address that bounced before, has no mail server, or is an obvious typo (_shared/email-sendable.ts). Both fail
+     closed: an unreadable check means no email, and Paul is told below to send the link by hand. */
+  let emailSkip: string | null = null;
+  try { emailSkip = chatRefusal(await leadHasChat(service, lead.id)); } catch (e) { emailSkip = `could not check for a chat (${e instanceof Error ? e.message : String(e)})`; }
+  if (!emailSkip) {
+    const v = await checkEmailSendable(service, email);
+    if (!v.ok) emailSkip = v.detail;
+  }
   const resendKey = Deno.env.get("RESEND_API_KEY");
-  if (!resendKey) {
+  if (emailSkip) {
+    emailError = `not emailed: ${emailSkip}`;
+    console.warn(`[free-check-result] email skipped for lead ${lead.id}: ${emailSkip}`);
+  } else if (!resendKey) {
     console.error("[free-check-result] RESEND_API_KEY not set — cannot email the prospect");
   } else {
     try {
@@ -503,7 +516,7 @@ export async function maybeSendFreeCheckResult(
   {
     const outcome = {
       ...stamp,
-      email_status: emailed ? "accepted" : "failed",
+      email_status: emailed ? "accepted" : emailSkip ? "skipped" : "failed",
       provider_message_id: providerMessageId,
       email_error: emailError,
     };
@@ -627,7 +640,14 @@ export async function maybeSendFreeCheckResult(
     }
   }
 
-  if (!emailed) {
+  if (!emailed && emailSkip) {
+    await flagToOperator(
+      `FREE CHECK — ${name}: report NOT emailed${texted ? " (sent on WhatsApp)" : ", send it in their chat"}`,
+      [`The audit is good. It was not emailed: <b>${emailSkip}</b>`,
+       texted ? `The result went to them on WhatsApp.` : `Nothing reached them yet — send this report link in their WhatsApp or text chat: ${reportLink}`,
+       `Audit <code>${auditId}</code>, lead <code>${lead.id}</code>, address ${email}.`],
+    );
+  } else if (!emailed) {
     await flagToOperator(
       `FREE CHECK — result email FAILED for ${name}`,
       [`The audit was good but the email did not send, so the prospect has nothing.`,

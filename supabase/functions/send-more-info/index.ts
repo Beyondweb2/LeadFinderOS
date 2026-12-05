@@ -24,6 +24,10 @@ import {
   MORE_INFO_CONSENT_REQUIRED, moreInfoCallConsentGiven, moreInfoConsentLine, moreInfoConsentRecord,
 } from "../../../src/lib/moreInfoMessage.ts";
 import { EMAIL_BOUNCED_DETAIL, emailBounced } from "../_shared/email-bounce.ts";
+import { chatRefusal, checkEmailSendable, leadHasChat, SCRAPED_EMAIL_REFUSAL } from "../_shared/email-sendable.ts";
+
+/** Where an address came from that is NOT the person giving it to us (Paul, 2026-12-05: email only to an address they gave us). */
+const SCRAPED_EMAIL_METHODS = new Set(["website_scrape", "apify"]);
 
 // send-more-info — "Send more info" on the prospect page (Paul, 2026-11-16, docs/send-more-info.md).
 //
@@ -86,7 +90,7 @@ type Built =
 
 async function build(service: Service, actorId: string, leadId: string): Promise<Built> {
   const { data: lead, error } = await service.from("outreach_leads")
-    .select("id, business_name, category, email, phone, country, address, campaign_id, is_archived").eq("id", leadId).maybeSingle();
+    .select("id, business_name, category, email, email_method, phone, country, address, campaign_id, is_archived").eq("id", leadId).maybeSingle();
   if (error || !lead) return { ok: false, error: "lookup_failed", detail: "Could not read the lead.", status: 503 };
   if (lead.is_archived === true) return { ok: false, error: "archived", detail: "That lead is archived." };
   /* Australia (and any prospect-only country): no price or guarantee may be sent. */
@@ -134,6 +138,17 @@ async function build(service: Service, actorId: string, leadId: string): Promise
   if (emailTo) {
     try { bounced = await emailBounced(service, leadId, emailTo); } catch { emailRefusal = "Could not check whether this address has bounced, so email is off for now. Try again in a moment, or send a text."; }
     if (bounced) emailRefusal = EMAIL_BOUNCED_DETAIL;
+    /* ⛔ 2026-12-05 (Paul): a lead already in a WhatsApp/text chat gets the report IN that chat, never by email; email only
+       to an address they gave us; and never to an address that bounced anywhere before, has no mail server, or is an
+       obvious typo (_shared/email-sendable.ts). Each fails closed. */
+    if (!emailRefusal) {
+      try { emailRefusal = chatRefusal(await leadHasChat(service, leadId)); } catch { emailRefusal = "Could not check whether they are already chatting with us, so email is off for now. Try again in a moment, or send a text."; }
+    }
+    if (!emailRefusal && SCRAPED_EMAIL_METHODS.has(String(lead.email_method ?? ""))) emailRefusal = SCRAPED_EMAIL_REFUSAL;
+    if (!emailRefusal) {
+      const ok = await checkEmailSendable(service, emailTo);
+      if (!ok.ok) emailRefusal = ok.detail;
+    }
   }
   return {
     ok: true, lead, vars,
@@ -221,7 +236,7 @@ Deno.serve(async (req) => {
     // email
     const to = b.email.to;
     if (!to) return json({ ok: false, error: "no_email", detail: "There is no email address for them. Add it on the lead first, or send a text." });
-    if (b.email.refusal) return json({ ok: false, error: b.email.bounced ? "email_bounced" : "bounce_check_failed", detail: b.email.refusal }, b.email.bounced ? 200 : 503);
+    if (b.email.refusal) return json({ ok: false, error: b.email.bounced ? "email_bounced" : "email_refused", detail: b.email.refusal }, 200);
     const subject = String(body.subject ?? "").replace(/\s+/g, " ").trim();
     if (!subject || subject.length > MORE_INFO_SUBJECT_MAX) return json({ ok: false, error: "bad_request", detail: `The subject must be 1 to ${MORE_INFO_SUBJECT_MAX} characters.` }, 400);
     if (text.length > MORE_INFO_EMAIL_MAX) return json({ ok: false, error: "too_long", detail: `The email must be at most ${MORE_INFO_EMAIL_MAX} characters.` }, 400);

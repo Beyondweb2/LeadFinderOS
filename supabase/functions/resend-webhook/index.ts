@@ -41,6 +41,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { verifySvix } from "../_shared/svix-verify.ts";
 import { bounceAddresses, isHardBounce, recordEmailBounce } from "../_shared/email-bounce.ts";
+import { addToBounceList } from "../_shared/email-sendable.ts";
+import { emailSenderLabel } from "../../../src/lib/emailSenderLabel.ts";
 
 const ADMIN_EMAIL = "paul@findable.live";
 const FROM_OPERATOR = "Findable <alerts@findable.live>";
@@ -85,6 +87,12 @@ Deno.serve(async (req) => {
   /* Resend's bounce detail lives under `bounce`; shape varies by provider, so it is recorded whole
      rather than picked apart into fields that may not exist. */
   const detail = data.bounce ?? data.reason ?? null;
+  /* ⛔ WHO SENT IT (2026-12-05). Two bounces arrived with no V1 send on file and nothing to say what sent them; the
+     webhook kept only the recipient. Resend's event carries the From and the Subject: kept now, with a plain label
+     (V1 feature / V2), so every bounce answers "what sent this" by itself. V1 and V2 share this Resend account. */
+  const fromAddr = String(data.from ?? "").slice(0, 200);
+  const subject = String(data.subject ?? "").slice(0, 200);
+  const sender = emailSenderLabel(fromAddr, subject);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -143,12 +151,16 @@ Deno.serve(async (req) => {
   let leadsMarked = 0;
   if (status === "bounced" && isHardBounce(detail)) {
     leadsMarked = await recordEmailBounce(service, { messageId, addresses: bounceAddresses(data.to), detail });
+    /* ⛔ AND THE ADDRESS GOES ON THE BOUNCE LIST, whoever sent it: no prospect email ever goes to it again. */
+    for (const address of bounceAddresses(data.to)) {
+      await addToBounceList(service, { address, resendId: messageId || null, from: fromAddr || null, subject: subject || null, detail });
+    }
   }
 
   if (status === "bounced" || status === "complained") {
     await service.from("client_error_reports").insert({
       error_id: status === "bounced" ? "email_bounced" : "email_complained",
-      message: `${to || "(no recipient)"} — ${type}${matched ? "" : " (no matching send on file)"}${detail ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`,
+      message: `${to || "(no recipient)"} — ${type}${matched ? "" : " (no matching send on file)"} — sent by: ${sender}${subject ? ` — subject: ${subject}` : ""}${detail ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`,
     }).then(() => {}, () => {});
 
     const resendKey = Deno.env.get("RESEND_API_KEY");
@@ -167,6 +179,8 @@ Deno.serve(async (req) => {
             `To:        ${to || "(not given)"}`,
             `Event:     ${type}`,
             `Resend id: ${messageId || "(none)"}`,
+            `Sent by:   ${sender}${fromAddr ? ` (from ${fromAddr})` : ""}`,
+            subject ? `Subject:   ${subject}` : ``,
             matched
               ? `This was a free-check result. The audit's own record has been updated, so the Free checks card will show it.`
               : `No send on file carries this id, so it was one of the emails that do not stamp one (operator notifications, payment, four-week results).`,
