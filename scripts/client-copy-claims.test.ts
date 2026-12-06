@@ -50,6 +50,7 @@ function renderedText(src: string): string {
 const RENDERERS: Array<[string, string]> = [
   ["welcome pack (paying client)", "src/lib/welcomePackHtml.ts"],
   ["report redesign: opportunity / hook / baseline (prospect / client)", "src/lib/reportDesign.ts"],
+  ["website check page (prospect)", "src/lib/siteCheckReport.ts"],
   ["report redesign: question reasons (prospect / client)", "src/lib/reportOpportunity.ts"],
   /* 2026-10-26: the admin home's proposed WhatsApp template wording (placeholders until Meta approves; questionnaire / paying client). */
   ["admin home template wording (prospect / client)", "src/lib/needsMeTemplates.ts"],

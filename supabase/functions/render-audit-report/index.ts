@@ -40,6 +40,7 @@ import { reportContentIssues } from "../../../src/lib/contentTrust.ts";
 import { issueLine, websiteCheckFor } from "../../../src/lib/websiteCheck.ts";
 import { readabilityFromCheck, type AiReadability } from "../../../src/lib/aiReadability.ts";
 import { LFOS_BRAND_PARAM, LFOS_BRAND_VALUE, lfosReportUrl, reportStyleOf, type ReportStyle } from "../../../src/lib/reportBrand.ts";
+import { domainOf, renderSiteCheckHtml, siteCheckAiBlock, siteCheckLines, splitCheckSlug, tradeCorroborated, tradePhrase } from "../../../src/lib/siteCheckReport.ts";
 import { renderLeadfinderMeasuring, renderLeadfinderReport, renderLeadfinderUnavailable } from "../../../src/lib/leadfinderReport.ts";
 
 /** The stored crawl shape this function reads, from either the run's results or the lead-level row.
@@ -179,7 +180,11 @@ Deno.serve(async (req) => {
     const lfosHost = url.searchParams.get(LFOS_BRAND_PARAM) === LFOS_BRAND_VALUE;
     const no = (msg: string): Response => lfosHost ? htmlResponse(renderLeadfinderUnavailable(msg), 404) : unavailable(msg);
     // Accept ?slug=… or a trailing path segment (…/render-audit-report/<slug>).
-    const slug = (url.searchParams.get("slug") || url.pathname.split("/").filter(Boolean).pop() || "").trim();
+    const rawSlug = (url.searchParams.get("slug") || url.pathname.split("/").filter(Boolean).pop() || "").trim();
+    /* WEBSITE CHECK PAGE (src/lib/siteCheckReport.ts): the SAME audit link with a "-check" suffix. Strip it, resolve the audit as always. */
+    const checkSlug = splitCheckSlug(rawSlug);
+    const wantCheck = checkSlug !== null;
+    const slug = wantCheck ? checkSlug : rawSlug;
     if (!slug) return no("No report specified.");
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -336,6 +341,27 @@ Deno.serve(async (req) => {
     if (lfosHost && !lfos) return no("This report link is no longer valid.");
     const auditWebsite = String(audit.website ?? "").trim();
     const ownWebsite = auditWebsite || leadWebsite;
+    /* The website check page. Findings come ONLY from the lead's stored site risk (high / medium); the AI line only from a model the caller passes. */
+    let openCounted = false;
+    const renderCheck = async (ai: import("../../../src/lib/siteCheckReport.ts").SiteCheckAi | null): Promise<Response> => {
+      if (lfos || amountPaid > 0 || leadProspectOnly || !leadId) return no("This report link is no longer valid.");
+      const { data: sr } = await service.from("lead_crawl_checks").select("site_risk, site_risk_findings, site_risk_at").eq("lead_id", leadId).maybeSingle();
+      const stored = (sr as { site_risk_findings?: unknown } | null)?.site_risk_findings as never ?? null;
+      const checkedAt = String((sr as { site_risk_at?: string | null } | null)?.site_risk_at ?? "");
+      const checkedIso = checkedAt || new Date().toISOString();
+      const lines = siteCheckLines(stored, checkedIso);
+      const problemCount = siteCheckLines(stored, checkedIso, 99).length;
+      if (!lines.length && !ai) return no("There is no website check to show for this business.");
+      if (!openCounted && url.searchParams.get("preview") !== "1") {
+        await recordAuditOpen(service, audit.id, req.headers.get("user-agent") ?? "");
+        await logReportView(service, audit.id, req.headers.get("user-agent") ?? "");
+      }
+      const d = checkedAt ? new Date(checkedAt) : new Date();
+      return htmlResponse(renderSiteCheckHtml({
+        businessName: audit.business_name ?? "", town: String(audit.location_text ?? "").trim(), domain: domainOf(ownWebsite),
+        lines, problemCount, ai, dateLabel: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+      }), 200);
+    };
     /* No lead (a wizard audit): the operator answered the website question themselves, so the
        stored boolean IS a real answer and is used as given. */
     const hasWebsite: boolean | null = ownWebsite
@@ -365,6 +391,7 @@ Deno.serve(async (req) => {
     /* No result to show. Still coming (a run in flight, or a Quick check's one automatic retry is due) → "check back
        shortly"; finished without a result → "This check couldn't be completed, ask your contact to run it again"
        (src/lib/quickCheckRetry.ts, Paul 2026-11-16 — the 12 Quick checks whose links said "check back shortly" for ever). */
+    if (!data && wantCheck) return await renderCheck(null);
     if (!data) {
       const anyInFlight = runRows.some((r) => ["pending", "queued", "running", "processing"].includes(String(r.status)));
       let newerAudit = false;
@@ -389,6 +416,7 @@ Deno.serve(async (req) => {
        to decide when to email, so the link and the email agree (including the stall release). */
     const state = measuringState(runRows, (audit as { baseline_target_runs?: unknown }).baseline_target_runs);
     if (state.measuring) data.measuring = { runsDone: state.runsDone, runsTarget: state.runsTarget };
+    if (wantCheck && state.measuring) return await renderCheck(null);
 
     /* ══ PAID BASELINE / REMEASUREMENT — THE PERCENTAGE-FIRST TOP ═══════════════════════════════
        Set ONLY for those two client documents (src/lib/reportKind.ts, a positive allowlist on the
@@ -581,6 +609,7 @@ Deno.serve(async (req) => {
     if (url.searchParams.get("preview") !== "1") {
       await recordAuditOpen(service, audit.id, req.headers.get("user-agent") ?? "");
       viewId = await logReportView(service, audit.id, req.headers.get("user-agent") ?? "");
+      openCounted = true;
     }
     const page = (html: string) => withViewPing(html, supabaseUrl, viewId);
     /* ══ THE REDESIGNED CLIENT PAGES (2026-11-11) ═══════════════════════════════════════════════════════
@@ -662,6 +691,13 @@ Deno.serve(async (req) => {
         model.place = reportPlaceLabel({ town, address: au.business_address ?? null, scope: au.business_scope ?? null, country: au.country ?? null, fromSearches: model.where });
         /* "Re-check: 3 searches, asked 3 times each" beside the date (src/lib/prospectRecheck.ts). */
         if (isRecheckAudit) model.recheckLabel = recheckLabel(questions.length, Number((audit as { baseline_target_runs?: number | null }).baseline_target_runs ?? RECHECK_RUNS) || RECHECK_RUNS);
+        if (wantCheck) {
+          const aiTown = String(town).trim() || model.where;
+          const aiWhat = tradePhrase(String(trade));
+          /* The trade is the SEARCH the lead was found with, not its own word: say it only when the name or site backs it up. */
+          const trusted = tradeCorroborated(String(trade), String(bizName), domainOf(ownWebsite));
+          return await renderCheck(trusted ? siteCheckAiBlock(model, aiWhat, aiTown) : null);
+        }
         if (lfos) {
           model.signupUrl = null;
           return htmlResponse(page(renderLeadfinderReport(model, { print: url.searchParams.get("print") === "1", nameNotJudgeable: data.nameNotJudgeable === true })), 200);
@@ -686,6 +722,7 @@ Deno.serve(async (req) => {
         if (lfos) return no("Something went wrong rendering this report.");
       }
     }
+    if (wantCheck) return await renderCheck(null);
     return htmlResponse(page(renderReportHtml(data)), 200, { noStore: !!data.measuring });
   } catch (e) {
     console.error("[render-audit-report] error:", e instanceof Error ? e.message : e);

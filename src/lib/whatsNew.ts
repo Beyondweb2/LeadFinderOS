@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-06-website-check-page', date: '2026-12-06', title: 'Website check page: a personal link to send a business, new leads checked automatically, two new trades', audience: 'admin',
+    body: 'Each lead with a high or medium Site risk now has a "Copy website check link" button. The link opens a one-screen page for that business: what we found on their website, who AI recommends instead of them (only when the audit shows that), and a button to book a free call. New leads are now checked automatically. Solicitors and Private clinics are on the Coverage page, and the Outreach Filters menu now fits the screen.',
+    report: {
+      added: ['"Copy website check link" in the Site risk section of a lead section (high or medium risk, and the lead needs an audit).', 'The website check page (the audit link with -check on the end).', 'Trades: Solicitors and Private clinics (dental, physio, aesthetics).'],
+      changed: ['A new lead with a website gets one quick website check as soon as it is added (Find Leads, Coverage, Add Lead), two at a time.', 'The Outreach Filters menu is never taller than the screen and scrolls inside, so Site risk can be reached.'],
+      removed: [],
+      effect: 'You can send a business a plain-English page about its own website. Nothing is shown that the check did not find, and hidden-spam and redirect warnings stay in the app only until you have spot-checked them.'
+    } },
   { id: '2026-12-06-site-risk-signs', date: '2026-12-06', title: 'Site risk now also shows warning signs on a website: a Google warning, hidden spam, odd redirects', audience: 'admin',
     body: 'The Site risk check now also looks for three warning signs: Google showing a warning on the site, hidden spam links or text in the homepage, and scripts that send visitors to another website. Each is high risk and shows the exact text found.',
     report: {

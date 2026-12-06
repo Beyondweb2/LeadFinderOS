@@ -22,6 +22,8 @@ import type { OutreachLead, OutreachActivity, LeadStatus, NextActionType, Countr
 import type { Lead } from '@/types/lead';
 import { businessKey, isWithoutWebsite } from '@/lib/websiteStatusClass';
 import { statusUpdatePatch, isFreshLead } from '@/lib/leadStatus';
+import { queueNewLeadSiteCheck } from '@/lib/newLeadSiteCheck';
+import { invokeEdge } from '@/lib/edgeInvoke';
 
 // Statuses that represent an outreach attempt (message/call sent). The legacy per-channel
 // statuses (sms/whatsapp/facebook_msg/contacted/sent_*) were removed from the vocabulary —
@@ -954,6 +956,7 @@ export function useOutreach({ history = true, progressive = false, preload = tru
       window.dispatchEvent(new CustomEvent('crm-lead-added'));
       window.dispatchEvent(new CustomEvent('sales-lead-changed'));
       recordSearchAddition(lead);
+      queueNewLeadSiteCheck(r.lead_id, lead.websiteUrl, (id) => invokeEdge('crawl-check', { lead_id: id, requested_from: 'outreach' }));
       if (!silent) toast({ title: 'Added to My leads', description: lead.name });
       return { id: r.lead_id, business_name: lead.name } as unknown as OutreachLead;
     }
@@ -1131,6 +1134,8 @@ export function useOutreach({ history = true, progressive = false, preload = tru
     /* Seen at once by a list load that lands before the next render (fetchLeads merges against latestRef). */
     latestRef.current = { ...latestRef.current, active: [newLead, ...latestRef.current.active] };
     recordSearchAddition(lead);
+    /* Every new lead with a website gets its quick website check (and Site risk) at once, paced (newLeadSiteCheck.ts). */
+    queueNewLeadSiteCheck(newLead.id, newLead.website, (id) => invokeEdge('crawl-check', { lead_id: id, requested_from: 'outreach' }));
 
     // Notify bottom nav immediately
     window.dispatchEvent(new CustomEvent('crm-lead-added'));

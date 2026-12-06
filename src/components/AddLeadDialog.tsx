@@ -16,6 +16,7 @@ import { internationalPhone } from '@/lib/lineType';
 import { useCountrySettings } from '@/hooks/useCountrySettings';
 import { leadReadiness, readinessLines } from '@/lib/leadReadiness';
 import { invokeEdge, edgeErrorMessage } from '@/lib/edgeInvoke';
+import { queueNewLeadSiteCheck } from '@/lib/newLeadSiteCheck';
 import { BLOCKED_LINE, NOTHING_FOUND_LINE, UNREADABLE_LINE, countryFromPhone, fillBlanks, isMapsLink, type FillResult } from '@/lib/leadFromWebsite';
 
 /* ⛔ THE COUNTRY IS ASKED, NOT ASSUMED (2026-09-28). It was hard-coded UK, so a hand-added Pune lead was
@@ -159,9 +160,7 @@ export function AddLeadDialog({ open, onOpenChange, onAdded }: { open: boolean; 
       const id = String(r.lead_id);
       /* The site blocked our reader: the lead's own website check stores that as a website finding (best effort —
          the lead is added either way, and the check runs again whenever the lead is audited or called). */
-      if (fill.kind === 'done' && fill.blocked && f.website.trim()) {
-        void invokeEdge('crawl-check', { lead_id: id, requested_from: 'add_lead' }).catch(() => {});
-      }
+      if (f.website.trim()) queueNewLeadSiteCheck(id, f.website, (leadId) => invokeEdge('crawl-check', { lead_id: leadId, requested_from: 'add_lead' }));
       toast({ title: 'Lead added', description: `${f.businessName} is in your Outreach list.` });
       notifyLeadChanged(id); // Outreach reads the new row in from the server
       onAdded?.(id);
