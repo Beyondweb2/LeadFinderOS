@@ -3,6 +3,7 @@
 // the free public wordpress.org API for "what is the current version" (that call goes to wordpress.org, never to the site).
 // No probing, no login pages, no admin paths, no scanning, no paid calls. A lookup that fails says nothing (null).
 import { assessSiteRisk, readPlugins, readWordPress, SECURITY_HEADER_NAMES, SITE_RISK_MAX_PLUGINS, type SiteRisk, type SiteRiskLatest } from "../../../src/lib/siteRisk.ts";
+import type { WebRiskVerdict } from "../../../src/lib/siteCompromise.ts";
 import { SITE_CHECK_HEADERS } from "../../../src/lib/siteReadIdentity.ts";
 
 const LOOKUP_TIMEOUT_MS = 4_000;
@@ -54,6 +55,36 @@ export async function latestVersionsFor(html: string): Promise<SiteRiskLatest | 
   return { core, plugins: Object.fromEntries(slugs.map((s, i) => [s, plugs[i]])) };
 }
 
+/* GOOGLE WEB RISK LOOKUP (2026-12-06, siteCompromise.ts): does Google show a warning on this domain? One GET to Google, never to the site.
+   ⛔ OFF until the edge secret GOOGLE_WEB_RISK_API_KEY exists (Paul's to create) — without it this returns null = "not run", and nothing is said.
+   Cost: Web Risk Lookup (uris.search) is free up to 100,000 calls a month, then $0.50 per 1,000 (cloud.google.com/web-risk/pricing).
+   One call per site check, cached 12 h per host, hard cap WEB_RISK_MAX_PER_INVOCATION per function run. The key goes in a header, never a URL. */
+const WEB_RISK_MAX_PER_INVOCATION = 60;
+let webRiskCalls = 0;
+const webRiskCache = new Map<string, { at: number; v: WebRiskVerdict | null }>();
+export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | null> {
+  const key = Deno.env.get("GOOGLE_WEB_RISK_API_KEY");
+  if (!key) return null;
+  let host = "";
+  try { host = new URL(siteUrl).hostname.toLowerCase(); } catch { return null; }
+  const hit = webRiskCache.get(host);
+  if (hit && Date.now() - hit.at < 12 * 60 * 60 * 1000) return hit.v;
+  if (webRiskCalls >= WEB_RISK_MAX_PER_INVOCATION) return null;
+  webRiskCalls++;
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), LOOKUP_TIMEOUT_MS);
+  try {
+    const qs = new URLSearchParams({ uri: `https://${host}/` });
+    for (const th of ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"]) qs.append("threatTypes", th);
+    const res = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${qs}`, { signal: c.signal, headers: { "X-Goog-Api-Key": key } });
+    if (!res.ok) { await res.body?.cancel(); return null; }
+    const j = await res.json() as { threat?: { threatTypes?: string[] } };
+    const v: WebRiskVerdict = { threats: Array.isArray(j?.threat?.threatTypes) ? j.threat!.threatTypes!.filter((x) => typeof x === "string") : [] };
+    webRiskCache.set(host, { at: Date.now(), v });
+    return v;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
 /** The response headers the risk check reads, lower-cased. */
 export function securityHeadersOf(h: Headers): Record<string, string> {
   const out: Record<string, string> = {};
@@ -95,9 +126,10 @@ export async function buildSiteRisk(homeUrl: string, r: HomeReadForRisk, checked
     const plainHttpAnswered = tlsOrRefused && !certError && /^https:/i.test(homeUrl) ? await plainHttpAnswers(homeUrl) : null;
     const httpsAnswered = r.responded && /^http:/i.test(r.finalUrl || homeUrl) ? await httpsAnswers(r.finalUrl || homeUrl) : null;
     const latest = r.responded && !r.blocked ? await latestVersionsFor(r.html) : null;
+    const webRisk = await lookupWebRisk(r.finalUrl || homeUrl);
     return assessSiteRisk({
       homeUrl, finalUrl: r.finalUrl || homeUrl, responded: r.responded, status: r.status, blocked: r.blocked, error: r.error ?? null,
-      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered, httpsAnswered, checkedAt, latest,
+      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered, httpsAnswered, checkedAt, latest, webRisk,
     });
   } catch (e) {
     console.error("[site-risk] failed:", (e as Error).message);

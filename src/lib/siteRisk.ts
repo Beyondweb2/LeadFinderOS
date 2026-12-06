@@ -5,10 +5,14 @@
    Never a guess: when we could not tell (a site that blocked our check, no current-version data) the finding is simply absent.
    Pure — no network. The edge function fetches; this judges. Shared by crawl-check, the deep job and the backfill. */
 
+import { compromiseFindings, type WebRiskVerdict } from './siteCompromise.ts';
+
 export const SITE_RISK_VERSION = 1;
 
 export type SiteRiskLevel = 'low' | 'medium' | 'high';
-export type SiteRiskKind = 'https' | 'certificate' | 'down' | 'slow' | 'headers' | 'wordpress' | 'plugin';
+export type SiteRiskKind = 'https' | 'certificate' | 'down' | 'slow' | 'headers' | 'wordpress' | 'plugin' | 'google_warning' | 'hidden_spam' | 'redirect_script';
+/** What the compromise checks did: Google's lookup ran and was clear / flagged the domain, or was not run (no key, or it failed). */
+export interface SiteRiskChecks { webRisk: 'clear' | 'flagged' | 'not_run' }
 
 export interface SiteRiskFinding {
   id: string;
@@ -32,6 +36,7 @@ export interface SiteRisk {
   level: SiteRiskLevel;
   findings: SiteRiskFinding[];
   wordpress: SiteRiskWordPress | null;
+  checks?: SiteRiskChecks;
   checkedAt: string;
 }
 
@@ -59,6 +64,8 @@ export interface SiteRiskInput {
   httpsAnswered?: boolean | null;
   checkedAt: string;
   latest?: SiteRiskLatest | null;
+  /** Google Web Risk's verdict on the domain (siteCompromise.ts). undefined / null = the lookup was not run (no key); { threats: [] } = clear. */
+  webRisk?: WebRiskVerdict | null;
 }
 
 export const SECURITY_HEADER_NAMES = ['strict-transport-security', 'x-content-type-options', 'x-frame-options', 'content-security-policy', 'referrer-policy'] as const;
@@ -261,8 +268,12 @@ export function assessSiteRisk(i: SiteRiskInput): SiteRisk {
     }
   }
 
+  /* 5 — signs of a compromise (siteCompromise.ts): Google's warning, hidden spam, redirect scripts. Always HIGH, quoted, never "hacked". */
+  for (const c of compromiseFindings({ html: i.html, host, webRisk: i.webRisk ?? null, checkedAt: i.checkedAt, readable })) findings.push({ ...c, level: 'high' });
+  const webRiskState: SiteRiskChecks['webRisk'] = !i.webRisk ? 'not_run' : i.webRisk.threats.length ? 'flagged' : 'clear';
+
   findings.sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level]);
-  return { version: SITE_RISK_VERSION, level: worstLevel(findings), findings, wordpress, checkedAt: i.checkedAt };
+  return { version: SITE_RISK_VERSION, level: worstLevel(findings), findings, wordpress, checks: { webRisk: webRiskState }, checkedAt: i.checkedAt };
 }
 
 /* ── storage + display ── */
@@ -272,11 +283,11 @@ export interface StoredSiteRisk {
   site_risk_findings: SiteRiskStoredFindings | null;
   site_risk_at?: string | null;
 }
-export interface SiteRiskStoredFindings { version: number; findings: SiteRiskFinding[]; wordpress: SiteRiskWordPress | null }
+export interface SiteRiskStoredFindings { version: number; findings: SiteRiskFinding[]; wordpress: SiteRiskWordPress | null; checks?: SiteRiskChecks }
 
 export function siteRiskColumns(r: SiteRisk | null): Record<string, unknown> {
   return r
-    ? { site_risk: r.level, site_risk_findings: { version: r.version, findings: r.findings, wordpress: r.wordpress }, site_risk_at: r.checkedAt }
+    ? { site_risk: r.level, site_risk_findings: { version: r.version, findings: r.findings, wordpress: r.wordpress, checks: r.checks }, site_risk_at: r.checkedAt }
     : {};
 }
 

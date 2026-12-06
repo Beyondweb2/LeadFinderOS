@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-07-site-risk-signs', date: '2026-12-07', title: 'Site risk now also shows warning signs on a website: a Google warning, hidden spam, odd redirects', audience: 'admin',
+    body: 'The Site risk check now also looks for three warning signs: Google showing a warning on the site, hidden spam links or text in the homepage, and scripts that send visitors to another website. Each is high risk and shows the exact text found.',
+    report: {
+      added: ['Warning signs in the Site risk panel, always high: Google shows a warning on the site, the homepage contains hidden spam links or text, the homepage contains a script that redirects visitors.', 'Each one quotes the evidence found. The wording says what is on the page, never that a site was hacked.'],
+      changed: ['The Google check only runs once Findable has a Google Web Risk key; until then the panel says nothing about Google.'],
+      removed: [],
+      effect: 'You can spot local businesses whose site shows signs of a problem and tell the owner exactly what is on the page. Team only: nothing is sent or shown to a prospect.',
+    } },
   { id: '2026-12-06-site-risk', date: '2026-12-06', title: 'Site risk: which prospects have a website at risk of being hacked or going down', audience: 'admin',
     body: 'Outreach now shows a Site risk pill (low, medium, high) beside the website score, the crawl panel lists what we found with the evidence, and there is a new Site risk filter. It only reads what any visitor browser gets.',
     report: {
