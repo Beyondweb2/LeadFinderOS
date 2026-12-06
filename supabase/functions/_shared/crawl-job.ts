@@ -52,6 +52,7 @@ import { cleanCounts, decideFetchOutcome, frontierExhausted, type JobCounts } fr
 import { buildContentTrust, pageObservations, type ContentTrust, type PageObs } from "../../../src/lib/contentTrust.ts";
 import { summariseWebsiteCheck } from "../../../src/lib/websiteCheck.ts";
 import { siteScoreColumns, siteScoreForRow } from "../../../src/lib/siteScore.ts";
+import { siteRiskColumns, type SiteRisk } from "../../../src/lib/siteRisk.ts";
 import { questionTownForLead } from "./question-town.ts";
 import { listingForCheck } from "./listing-website.ts";
 
@@ -184,6 +185,8 @@ export interface HomeProbe {
   homeUrl: string; servedUrl: string; town: string | null; readableUa: string; readableAs: string | null;
   searchBlocked: string[]; respondedAny: boolean; clientRendered: CrawlSignals["clientRendered"];
   missingH1: boolean; noJsonLd: boolean; homeWords: number; homeStatus: number; homeXRobots: string | null; homeHtml: string;
+  /** Site risk judged by crawl-check off this very homepage read (2026-12-06); written onto the lead row when the job finishes. */
+  siteRisk?: SiteRisk | null;
 }
 
 /** One running job per lead: a second press returns the job already running. */
@@ -233,7 +236,7 @@ export async function createCrawlJob(service: Client, input: {
       /* searchBlocked is robots.txt's verdict, read here (blockEvidence 'robots'), never the caller's fetch result. */
       town: p.town, readableUa: SITE_CHECK_UA, readableAs: p.readableAs, searchBlocked: robotsSearchBlocked(robotsTxt), blockEvidence: BLOCK_EVIDENCE_ROBOTS,
       respondedAny: p.respondedAny, clientRendered: p.clientRendered, missingH1: p.missingH1, noJsonLd: p.noJsonLd,
-      homeWords: p.homeWords, lean: leanHtml(p.homeHtml).slice(0, 600_000), robots,
+      homeWords: p.homeWords, lean: leanHtml(p.homeHtml).slice(0, 600_000), robots, siteRisk: p.siteRisk ?? null,
       page_cap: pageCapForJob,
     },
     summary: { rendered_pages: homeRendered ? 1 : 0, sitemap_url_count: 0, offsite_sitemap_count: 0, offsite_sitemap_samples: [], sitemap_locs_sample: [], runaway_dropped: 0 },
@@ -787,7 +790,7 @@ export async function finalizeCrawlJob(service: Client, jobId: string): Promise<
        part of the latest snapshot. */
     const { error } = await service.from("lead_crawl_checks").upsert({
       lead_id: job.lead_id, url: job.start_url, user_id: job.user_id, result, created_at: checkedAt,
-      mode: "full", full_evidence: full, requested_from: job.requested_from, job_id: jobId, last_failed_attempt: null,
+      mode: "full", full_evidence: full, requested_from: job.requested_from, job_id: jobId, ...siteRiskColumns((home.siteRisk ?? null) as SiteRisk | null), last_failed_attempt: null,
       ...scoreCols,
     }, { onConflict: "lead_id" });
     if (error) {

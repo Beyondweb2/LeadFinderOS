@@ -86,6 +86,7 @@ import {
   UserMinus,
   Archive,
   UserCheck,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -133,6 +134,8 @@ import { LeadEnrichButtons } from './LeadEnrichButtons';
 import { SocialLinks, findSocialsForLeads, SOCIAL_BULK_MAX } from './SocialLinks';
 import { CrawlCheckButton } from './CrawlCheckButton';
 import { SiteScorePill, type SiteIssueLine } from './SiteScoreBadge';
+import { SiteRiskPill } from './SiteRiskBadge';
+import { siteRiskMatches, SITE_RISK_FILTER_LABELS, type SiteRiskFilter } from '@/lib/siteRisk';
 import { websiteCheckFor } from '@/lib/websiteCheck';
 import { OpportunityCell, OPPORTUNITY_TITLE } from './OpportunityCell';
 import { OPP_GROUPS, OPP_GROUP_LABELS, oppGroupOf, oppSortKey, type OppGroup, type OppResult } from '@/lib/opportunityScore';
@@ -582,6 +585,8 @@ export function OutreachTable({
   /* Room to improve the website (2026-10-30, siteScore.ts): show only one band or state. A view filter only: it skips nothing
      automatically and changes no send. */
   const [siteGroup, setSiteGroup] = useState<SiteScoreGroup | 'all'>('all');
+  /* Site risk (siteRisk.ts): show only high / medium / low / not-checked leads. A view filter only. */
+  const [riskFilter, setRiskFilter] = useState<SiteRiskFilter>('all');
   /* Opportunity score (2026-11-16, opportunityScore.ts, docs/OPPORTUNITY_SCORE.md): one band at a time, and "Has critical
      website issues". View filters only: team only, nothing is skipped and no send changes. */
   const [oppGroup, setOppGroup] = useState<OppGroup | 'all'>('all');
@@ -866,6 +871,7 @@ export function OutreachTable({
     if (typeof parsed.sigNoWebsite === 'boolean') setSigNoWebsite(parsed.sigNoWebsite);
     if (typeof parsed.sigFacebook === 'boolean') setSigFacebook(parsed.sigFacebook);
     if (typeof parsed.sigInstagram === 'boolean') setSigInstagram(parsed.sigInstagram);
+    if (typeof parsed.riskFilter === 'string' && (parsed.riskFilter === 'all' || parsed.riskFilter in SITE_RISK_FILTER_LABELS)) setRiskFilter(parsed.riskFilter as SiteRiskFilter);
     if (typeof parsed.siteGroup === 'string' && (parsed.siteGroup === 'all' || parsed.siteGroup in SITE_SCORE_GROUP_LABELS)) setSiteGroup(parsed.siteGroup as SiteScoreGroup | 'all');
     if (typeof parsed.oppGroup === 'string' && (parsed.oppGroup === 'all' || parsed.oppGroup in OPP_GROUP_LABELS)) setOppGroup(parsed.oppGroup as OppGroup | 'all');
     if (typeof parsed.oppCriticalOnly === 'boolean') setOppCriticalOnly(parsed.oppCriticalOnly);
@@ -910,13 +916,14 @@ export function OutreachTable({
       sigFacebook,
       sigInstagram,
       siteGroup,
+      riskFilter,
       oppGroup,
       oppCriticalOnly,
       sortField,
       sortDirection,
       currentPage,
     });
-  }, [tableStateKey, searchQuery, locationFilter, statusFilter, naWhen, naKind, trackedOnly, hideNoWhatsApp, hideNotInterested, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, oppGroup, oppCriticalOnly, sortField, sortDirection, currentPage]);
+  }, [tableStateKey, searchQuery, locationFilter, statusFilter, naWhen, naKind, trackedOnly, hideNoWhatsApp, hideNotInterested, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, oppGroup, oppCriticalOnly, sortField, sortDirection, currentPage]);
 
   // Apply optimistic updates to leads for rendering
   const leadsWithOptimistic = useMemo(() => {
@@ -2225,6 +2232,7 @@ export function OutreachTable({
        pill can never disagree. */
     const siteView = (lead: OutreachLead) => siteScoreViewFor(lead.website, crawlByLeadId.get(lead.id)?.siteScore);
     if (siteGroup !== 'all') result = result.filter((lead) => siteScoreGroupOf(siteView(lead)) === siteGroup);
+    if (riskFilter !== 'all') result = result.filter((lead) => siteRiskMatches(crawlByLeadId.get(lead.id)?.siteRisk, riskFilter));
     /* Opportunity: the SAME result the row's cell draws (oppByLeadId), so the filter, the sort and the cell agree. */
     const oppOf = (lead: OutreachLead) => oppByLeadId.get(lead.id) ?? null;
     if (oppGroup !== 'all') result = result.filter((lead) => { const o = oppOf(lead); return !!o && oppGroupOf(o) === oppGroup; });
@@ -2276,7 +2284,7 @@ export function OutreachTable({
 
     /* Mobile / landline leads first, then freephone-only, then no number, then (shown) can't-call — the chosen sort kept within each. */
     return sortByCallable(result, callOfLead);
-  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
+  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
   /* How many leads the "we can't call" line hides: counted on the list with every OTHER filter applied. */
   const cantCallCount = useMemo(() => showCantCall ? filteredAndSortedLeads.filter((l) => callOfLead(l).status === 'cannot').length : cantCallHidden(), [showCantCall, filteredAndSortedLeads, callOfLead]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3074,7 +3082,7 @@ export function OutreachTable({
                 (unchanged); the trigger shows the active count. */}
             {(() => {
               const activeFilterCount =
-                [hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, archiveView === 'archived', siteGroup !== 'all', oppGroup !== 'all', oppCriticalOnly].filter(Boolean).length;
+                [hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, archiveView === 'archived', siteGroup !== 'all', riskFilter !== 'all', oppGroup !== 'all', oppCriticalOnly].filter(Boolean).length;
               const toggle = (setter: (updater: (prev: boolean) => boolean) => void) => () => {
                 setter((v) => !v);
                 setCurrentPage(1);
@@ -3083,7 +3091,7 @@ export function OutreachTable({
                 setHasEmail(false); setHasInstagram(false); setHasFacebook(false); setHasWhatsApp(false);
                 setHideNoWhatsApp(false); setHideNotInterested(false);
                 setSigWebsite(false); setSigNoWebsite(false); setSigFacebook(false); setSigInstagram(false);
-                setShowArchived(false); setSiteGroup('all'); setOppGroup('all'); setOppCriticalOnly(false);
+                setShowArchived(false); setSiteGroup('all'); setRiskFilter('all'); setOppGroup('all'); setOppCriticalOnly(false);
                 setCurrentPage(1);
               };
               return (
@@ -3175,6 +3183,15 @@ export function OutreachTable({
                         <Globe className="h-3.5 w-3.5 mr-2 text-muted-foreground" /> {SITE_SCORE_GROUP_LABELS[g]}
                       </DropdownMenuCheckboxItem>
                     ))}
+                    <DropdownMenuSeparator />
+                    {/* Site risk (siteRisk.ts) — hacked / going-down risk read passively off the homepage; team only, sends nothing. */}
+                    <DropdownMenuLabel>Site risk</DropdownMenuLabel>
+                    {(['high', 'medium', 'low', 'not_checked'] as const).map((g) => (
+                      <DropdownMenuCheckboxItem key={g} checked={riskFilter === g} data-testid={`filter-risk-${g}`}
+                        onCheckedChange={() => { setRiskFilter((cur) => (cur === g ? 'all' : g)); setCurrentPage(1); }} onSelect={(e) => e.preventDefault()}>
+                        <ShieldAlert className="h-3.5 w-3.5 mr-2 text-muted-foreground" /> {SITE_RISK_FILTER_LABELS[g]}
+                      </DropdownMenuCheckboxItem>
+                    ))}
                     {activeFilterCount > 0 && (
                       <>
                         <DropdownMenuSeparator />
@@ -3187,7 +3204,7 @@ export function OutreachTable({
                 </DropdownMenu>
               );
             })()}
-            {(hasEmail || hasInstagram || hasFacebook || hasWhatsApp || hideNoWhatsApp || hideNotInterested || sigWebsite || sigNoWebsite || sigFacebook || sigInstagram || siteGroup !== 'all' || oppGroup !== 'all' || oppCriticalOnly) && (
+            {(hasEmail || hasInstagram || hasFacebook || hasWhatsApp || hideNoWhatsApp || hideNotInterested || sigWebsite || sigNoWebsite || sigFacebook || sigInstagram || siteGroup !== 'all' || riskFilter !== 'all' || oppGroup !== 'all' || oppCriticalOnly) && (
               <span className="self-center text-xs text-muted-foreground whitespace-nowrap" title="Leads matching all active filters">
                 {filteredAndSortedLeads.length} match
               </span>
@@ -3271,7 +3288,7 @@ export function OutreachTable({
                   auditState={auditRowState(auditsByLead[lead.id])}
                   onOpenAudit={isDemoLead(lead.id) ? undefined : () => setAuditLead(lead)}
                   oppCell={isDemoLead(lead.id) || !oppByLeadId.get(lead.id) ? undefined : <OpportunityCell result={oppByLeadId.get(lead.id)!} aiSlot={aiCheckFor(lead, 'font-normal')} />}
-                  siteCell={isDemoLead(lead.id) ? undefined : <SiteScorePill score={crawlByLeadId.get(lead.id)?.siteScore} website={lead.website} leadId={lead.id} issues={siteIssuesByLeadId.get(lead.id)} />}
+                  siteCell={isDemoLead(lead.id) ? undefined : <><SiteScorePill score={crawlByLeadId.get(lead.id)?.siteScore} website={lead.website} leadId={lead.id} issues={siteIssuesByLeadId.get(lead.id)} /><SiteRiskPill risk={crawlByLeadId.get(lead.id)?.siteRisk} /></>}
 
                 />
               ))
@@ -3507,7 +3524,12 @@ export function OutreachTable({
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         {/* Room to improve the website — its own column: the score pill only (2026-11-17); the hover lists the issues
                             found (2 columns, critical first, client-visible checks only). Team only, both roles (siteScore.ts). */}
-                        {!isDemoLead(lead.id) && <SiteScorePill score={crawlByLeadId.get(lead.id)?.siteScore} website={lead.website} leadId={lead.id} issues={siteIssuesByLeadId.get(lead.id)} />}
+                        {!isDemoLead(lead.id) && (
+                          <div className="flex flex-col items-start gap-1">
+                            <SiteScorePill score={crawlByLeadId.get(lead.id)?.siteScore} website={lead.website} leadId={lead.id} issues={siteIssuesByLeadId.get(lead.id)} />
+                            <SiteRiskPill risk={crawlByLeadId.get(lead.id)?.siteRisk} />
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         {/* Action icons in a fixed 5-per-row grid (kept on 2 rows, Paul 2026-11-17: 11 icons do not fit one line): every icon is its own item (the enrich group and

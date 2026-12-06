@@ -56,6 +56,8 @@ import { listingForCheck } from "../_shared/listing-website.ts";
 import { crawlPageCapFor, prospectCrawlReuse, PROSPECT_CRAWL_PAGE_CAP } from "../../../src/lib/prospectCrawl.ts";
 import { AUTO_DEEP_MAX_RUNNING, summariseWebsiteCheck } from "../../../src/lib/websiteCheck.ts";
 import { siteScoreColumns, siteScoreForRow } from "../../../src/lib/siteScore.ts";
+import { siteRiskColumns } from "../../../src/lib/siteRisk.ts";
+import { buildSiteRisk, securityHeadersOf } from "../_shared/site-risk-fetch.ts";
 import { insightsFromFetchedPages } from "../../../src/lib/salesInsightsInline.ts";
 import type { SalesInsights } from "../../../src/lib/salesInsights.ts";
 import { buildContentTrust, pageObservations, type ContentTrust } from "../../../src/lib/contentTrust.ts";
@@ -110,6 +112,9 @@ interface Fetched {
   /** The network error's message when nothing answered (timeout, TLS, DNS, redirect loop…) — read by
    *  classifyFetchError so a failed crawl says WHY (2026-10-05). */
   error?: string;
+  /** Site risk (2026-12-06): how long the page took to arrive, and the basic security headers it sent. */
+  ms?: number;
+  secHeaders?: Record<string, string>;
 }
 
 /** Read a response body up to MAX_BODY_BYTES, then stop. Falls back to res.text() when the body is
@@ -139,6 +144,7 @@ async function readCapped(res: Response): Promise<string> {
 async function get(url: string, timeoutMs: number): Promise<Fetched> {
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), timeoutMs);
+  const began = Date.now();
   try {
     const res = await fetch(url, {
       headers: { ...SITE_CHECK_HEADERS },
@@ -146,6 +152,7 @@ async function get(url: string, timeoutMs: number): Promise<Fetched> {
       signal: controller.signal,
     });
     const html = await readCapped(res).catch(() => "");
+    const ms = Date.now() - began;
     const cfMitigated = (res.headers.get("cf-mitigated") || "").toLowerCase() === "challenge";
     const blocked = cfMitigated || looksChallenged(html) || res.status === 401 || res.status === 403 || res.status === 429;
     return {
@@ -157,6 +164,8 @@ async function get(url: string, timeoutMs: number): Promise<Fetched> {
       html,
       blocked,
       responded: true,
+      ms,
+      secHeaders: securityHeadersOf(res.headers),
     };
   } catch (e) {
     const err = e as Error;
@@ -473,6 +482,9 @@ Deno.serve(async (req) => {
     }
     const home = homeRead.ok && homeRead.html.trim().length > 0 ? homeRead : null;
     const respondedAny = homeRead.responded;
+    /* SITE RISK (2026-12-06, src/lib/siteRisk.ts): judged off the homepage read we already made — no extra request to the site
+       (bar one plain-http try when https would not connect). Never fails the crawl. */
+    const siteRisk = leadId ? await buildSiteRisk(homeUrl, { url: homeRead.url, finalUrl: homeRead.finalUrl, responded: homeRead.responded, status: homeRead.status, blocked: homeRead.blocked, error: homeRead.error, html: homeRead.html, ms: homeRead.ms ?? null, secHeaders: homeRead.secHeaders ?? {} }) : null;
     const readableUa = SITE_CHECK_UA;
     const readableAs = home ? SITE_CHECK_READ_AS : null;
     /* Filled from robots.txt once it is read (the inline check below; a deep job reads its own in createCrawlJob). */
@@ -492,7 +504,7 @@ Deno.serve(async (req) => {
           homeUrl, servedUrl: home.finalUrl || homeUrl, town: town || null, readableUa,
           readableAs, searchBlocked, respondedAny,
           clientRendered: detectClientRendered(home.html), missingH1: !hasH1(home.html), noJsonLd: !hasJsonLd(home.html),
-          homeWords: wordCount(home.html), homeStatus: home.status, homeXRobots: home.xRobotsTag, homeHtml: home.html,
+          homeWords: wordCount(home.html), homeStatus: home.status, homeXRobots: home.xRobotsTag, homeHtml: home.html, siteRisk,
         },
       });
       await kickCrawlWorker("start");
@@ -828,6 +840,7 @@ Deno.serve(async (req) => {
           /* ⛔ A FAILED CRAWL NEVER OVERWRITES THE LAST GOOD ONE (2026-10-11): keep the row, note the attempt beside it. */
           keptLastGood = true;
           stored = false;
+          if (siteRisk) await service.from("lead_crawl_checks").update(siteRiskColumns(siteRisk)).eq("lead_id", leadId);
           const { error: noteErr } = await service.from("lead_crawl_checks").update({
             last_failed_attempt: { at: checkedAt, mode, url: homeUrl, requested_from: requestedFrom, kind: homeFetch?.kind ?? "fetch_failed", status: homeFetch?.status ?? null, detail: homeFetch?.detail ?? null },
           }).eq("lead_id", leadId);
@@ -835,6 +848,7 @@ Deno.serve(async (req) => {
         } else if (decision === "preserve_full") {
           preserved = true;
           stored = false;
+          if (siteRisk) await service.from("lead_crawl_checks").update(siteRiskColumns(siteRisk)).eq("lead_id", leadId);
         } else {
           const { error: upErr } = await service.from("lead_crawl_checks").upsert({
             lead_id: leadId, url: homeUrl, user_id: rowOwnerId,
@@ -846,6 +860,7 @@ Deno.serve(async (req) => {
                a newer, shallower result it no longer describes. */
             full_evidence: full,
             requested_from: requestedFrom,
+            ...siteRiskColumns(siteRisk),
             last_failed_attempt: null,
             ...scoreCols,
           }, { onConflict: "lead_id" });

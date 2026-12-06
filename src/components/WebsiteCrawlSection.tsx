@@ -25,6 +25,7 @@ import { issueWhere, plainIssueTitle, type WebsiteIssue } from '@/lib/websiteChe
 import { CALL_SCRIPT_CHECK_OLD_DAYS, CALL_SCRIPT_CHECK_OLD_NOTE } from '@/lib/callScript';
 import type { ColdCallPlaybook } from '@/lib/coldCallPlaybook';
 import { CHECKING_WEBSITE_LINE, COULD_NOT_CHECK_LINE, WEBSITE_CRAWL_WAIT_MAX_MS, WEBSITE_CRAWL_WAIT_POLL_MS, websiteCrawlShown } from '@/lib/websiteCrawlShown';
+import { SiteRiskSection } from './SiteRiskBadge';
 
 /** Issues listed in the section (Paul: max 5, most serious first). */
 export const WEBSITE_CRAWL_MAX_ISSUES = 5;
@@ -135,6 +136,7 @@ export function WebsiteCrawlSection({ p, leadId }: { p: ColdCallPlaybook; leadId
           Owner named on the site: <span className="font-semibold text-foreground">{owner.name}</span> <span className="break-all">({owner.url})</span>
         </p>
       )}
+      {shown === 'done' && <SiteRiskSection leadId={leadId} />}
       {savedNote && <p className="text-[11px] text-muted-foreground">{savedNote}</p>}
       {error && <p className="text-[11px] text-destructive">{error}</p>}
     </section>
