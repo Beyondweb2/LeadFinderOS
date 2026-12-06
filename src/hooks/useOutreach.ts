@@ -2049,6 +2049,19 @@ export function useOutreach({ history = true, progressive = false, preload = tru
      salesperson owns none), exactly as their "Add a lead" without a lookup today. */
   const afterCsvImport = useCallback(async (createdIds: string[]) => {
     const importedIds = createdIds;
+    /* ⛔ EVERY NEW LEAD WITH A WEBSITE GETS ITS SITE CHECK (2026-12-06): a file import was one of the add paths that never queued it. The
+       import returns ids only, so the websites are read back (a salesperson through sales_leads, never outreach_leads) and queued, paced. */
+    if (importedIds.length) {
+      const table = isSales() ? 'sales_leads' : 'outreach_leads';
+      void (async () => {
+        for (let i = 0; i < importedIds.length; i += 200) {
+          const { data } = await (supabase.from(table as 'outreach_leads') as unknown as {
+            select: (c: string) => { in: (k: string, v: readonly string[]) => Promise<{ data: { id: string; website: string | null }[] | null }> };
+          }).select('id, website').in('id', importedIds.slice(i, i + 200));
+          for (const r of data ?? []) queueNewLeadSiteCheck(r.id, r.website, (id) => invokeEdge('crawl-check', { lead_id: id, requested_from: 'outreach' }));
+        }
+      })().catch(() => { /* best effort: the lead is imported either way */ });
+    }
     if (isSales() || !importedIds.length) {
       await fetchLeads();
       return { verified: 0, unverifiable: 0 };
