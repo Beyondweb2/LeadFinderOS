@@ -60,6 +60,8 @@ export interface SiteRiskInput {
   ms: number | null;
   /** When https failed with a certificate / connection error: did plain http answer? null = not tried. */
   plainHttpAnswered?: boolean | null;
+  /** When the homepage came over plain http: did the https address of the same site answer? null / undefined = not tried (then nothing is said). */
+  httpsAnswered?: boolean | null;
   checkedAt: string;
   latest?: SiteRiskLatest | null;
   /** Google Web Risk's verdict on the domain (siteCompromise.ts). undefined / null = the lookup was not run (no key); { threats: [] } = clear. */
@@ -111,11 +113,11 @@ const decode = (s: string) => s.replace(/&#0*38;|&amp;/g, '&');
 
 export function readWordPress(html: string): { version: string | null; source: 'generator tag' | 'core asset version' | null; isWordPress: boolean } {
   const src = html || '';
-  const gen = /<meta[^>]+name=["']generator["'][^>]*content=["']WordPress\s+([0-9][0-9.]*)["']/i.exec(src)
-    ?? /<meta[^>]+content=["']WordPress\s+([0-9][0-9.]*)["'][^>]*name=["']generator["']/i.exec(src);
+  const gen = /<meta[^>]+name=["']generator["'][^>]*content=["']WordPress\s+([0-9]+[.][0-9][0-9.]*)["']/i.exec(src)
+    ?? /<meta[^>]+content=["']WordPress\s+([0-9]+[.][0-9][0-9.]*)["'][^>]*name=["']generator["']/i.exec(src);
   if (gen) return { version: gen[1], source: 'generator tag', isWordPress: true };
   /* Only files WordPress itself ships with its own version number: the emoji loader and the block-library stylesheet. */
-  const core = /\/wp-(?:includes\/js\/wp-emoji-release\.min\.js|includes\/css\/dist\/block-library\/style(?:\.min)?\.css|includes\/css\/buttons(?:\.min)?\.css)\?[^"'\s>]*?ver=([0-9][0-9.]*)/i.exec(decode(src));
+  const core = /\/wp-(?:includes\/js\/wp-emoji-release\.min\.js|includes\/css\/dist\/block-library\/style(?:\.min)?\.css|includes\/css\/buttons(?:\.min)?\.css)\?[^"'\s>]*?ver=([0-9]+[.][0-9][0-9.]*)/i.exec(decode(src));
   if (core) return { version: core[1], source: 'core asset version', isWordPress: true };
   return { version: null, source: null, isWordPress: /\/wp-content\/|\/wp-includes\//i.test(src) || /<meta[^>]+name=["']generator["'][^>]*content=["']WordPress/i.test(src) };
 }
@@ -170,17 +172,23 @@ export function assessSiteRisk(i: SiteRiskInput): SiteRisk {
   /* 1 — HTTPS, certificate. */
   const tlsError = !i.responded && /certificate|cert\b|tls|ssl|handshake|self[- ]signed|expired/i.test(i.error ?? '');
   if (tlsError) {
-    const detail = String(i.error ?? '').slice(0, 160);
+    const detail = (String(i.error ?? '').split(/client error \(Connect\):\s*/i).pop() ?? '').slice(0, 160);
     findings.push({
       id: 'certificate', kind: 'certificate', level: 'high',
       text: `The site's security certificate is not valid, so visitors' browsers warn them off (${detail.replace(/\s+/g, ' ')}).`,
       evidence: `Connecting to https://${host}/ failed at the certificate step: ${detail}`,
     });
-  } else if (i.responded && isHttp(i.finalUrl)) {
+  } else if (i.responded && isHttp(i.finalUrl) && i.httpsAnswered === false) {
     findings.push({
       id: 'no-https', kind: 'https', level: 'high',
       text: 'The site is not on HTTPS, so browsers label it "Not secure".',
-      evidence: `The homepage was served from ${i.finalUrl} (plain http, no redirect to https).`,
+      evidence: `The homepage was served from ${i.finalUrl} (plain http) and https://${host}/ did not answer a normal visit (connection or certificate error).`,
+    });
+  } else if (i.responded && isHttp(i.finalUrl) && i.httpsAnswered === true) {
+    findings.push({
+      id: 'http-no-redirect', kind: 'https', level: 'medium',
+      text: 'Anyone who types the plain http address gets the site without HTTPS, so browsers label it "Not secure".',
+      evidence: `${i.finalUrl} loaded over plain http with no redirect to https, although https://${host}/ also answers.`,
     });
   } else if (!i.responded && i.plainHttpAnswered === true && /refused|reset|unreachable|econnrefused|connect/i.test(i.error ?? '')) {
     findings.push({
