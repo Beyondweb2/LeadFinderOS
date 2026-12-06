@@ -9,6 +9,8 @@ import { isDemoLead } from '@/lib/demoLeads';
 import { WHATSAPP_CAPABILITY_DETAIL, WHATSAPP_CAPABILITY_LABEL, whatsAppCapabilityOf } from '@/lib/whatsAppCapability';
 import { useLeadCompliance } from '@/hooks/useLeadCompliance';
 import { BusinessTypeValue } from '@/components/LeadComplianceFacts';
+import { CompanyTypeCell } from '@/components/CompanyTypeCell';
+import { useLeadCompaniesHouseCheck } from '@/hooks/useCompaniesHouseChecks';
 
 /* WHO IS THIS? — the prospect in one card, for the workspace's Prospect tab (2026-09-28). Only what we
    genuinely hold: a contact name shows only when one was recorded, never a guess from the business
@@ -27,6 +29,8 @@ export function ProspectFacts({ lead }: { lead: OutreachLead }) {
      Nothing here allows or blocks a call or a message. */
   const demo = isDemoLead(lead.id);
   const compliance = useLeadCompliance({ id: lead.id, place_id: (lead as { place_id?: string | null }).place_id ?? null }, !demo);
+  /* Company type (2026-12-06): Ltd / LLP / Not found from the stored Companies House check (one lookup at most, cached per place id). */
+  const ch = useLeadCompaniesHouseCheck({ place_id: (lead as { place_id?: string | null }).place_id ?? null, name: lead.business_name, address: lead.address }, !demo);
   /* Google Maps — the same rule as the Inbox header (a stored Maps URL, else the place id). */
   const maps = lead.google_maps_url || ((lead as { place_id?: string | null }).place_id ? `https://www.google.com/maps/place/?q=place_id:${(lead as { place_id?: string | null }).place_id}` : null);
   const site = lead.website ? (/^https?:\/\//i.test(lead.website) ? lead.website : 'https://' + lead.website) : null;
@@ -38,6 +42,7 @@ export function ProspectFacts({ lead }: { lead: OutreachLead }) {
     { icon: Mail, label: 'Email', value: lead.email ? <a href={`mailto:${lead.email}`} className="hover:underline">{lead.email}</a> : <span className="inline-flex flex-wrap items-center gap-x-2"><span className="italic text-muted-foreground/60">None on file</span>{!isDemoLead(lead.id) && perms.enrichLeads && <FindEmailButton leadId={lead.id} website={lead.website} />}</span> },
     { icon: MapPin, label: 'Location', value: <span className="inline-flex flex-wrap items-baseline gap-x-2"><span>{[town, lead.address && lead.address !== town ? lead.address : null].filter(Boolean).join(' · ') || <span className="italic text-muted-foreground/60">Unknown</span>}</span>{maps && <a href={maps} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Google Maps</a>}</span> },
     { icon: Landmark, label: 'Type', value: <BusinessTypeValue leadId={lead.id} compliance={compliance} canRecord={!demo} /> },
+    { icon: Landmark, label: 'Company', value: <CompanyTypeCell isTarget={ch.isTarget} row={ch.row} checking={ch.loading} /> },
     { icon: Compass, label: 'Source', value: leadSourceLabel(lead.lead_source) },
     { icon: Megaphone, label: 'Campaign', value: campaign },
     { icon: User, label: 'Owner', value: owner },

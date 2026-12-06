@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { invokeEdge } from '@/lib/edgeInvoke';
-import { CH_CONCURRENCY, type CompaniesHouseCheckRow } from '@/lib/companiesHouse';
+import { CH_CONCURRENCY, isChCheckFresh, isUkAddress, listingFingerprint, type CompaniesHouseCheckRow } from '@/lib/companiesHouse';
 import { chTargetsKey, chTargetsOf, createChRunner, type ChUnavailable } from '@/lib/companiesHouseRunner';
 
 /* ══ THE COMPANIES HOUSE CHECK FOR A SET OF RESULTS (Find Leads, 2026-10-02) ═══════════════════════
@@ -65,4 +66,32 @@ export function useCompaniesHouseChecks(items: { id: string; name: string; addre
     stoppedBecause: s.stoppedBecause,
     pending: starting ? targets.filter((t) => !runner.rowFor(t.id, t.fp)).length : [...s.checking].filter((id) => mine.has(id)).length,
   };
+}
+
+/* ══ ONE LEAD'S COMPANIES HOUSE CHECK (lead panel, 2026-12-06) ═══════════════════════════════════════
+   The stored check for the lead's Google place id if it is still fresh; otherwise ONE lookup through companies-house-check, which
+   serves its own cache first and stores what it finds — so a lead is looked up at most once per cache period, on any screen.
+   Deliberately NOT the shared runner above (that one belongs to the Find Leads result set). Only a UK address with a place id is
+   ever looked up; a failed lookup is "Not checked", never an error on the panel. */
+export function useLeadCompaniesHouseCheck(
+  lead: { place_id?: string | null; name?: string | null; address?: string | null } | null,
+  enabled = true,
+): { isTarget: boolean; row: CompaniesHouseCheckRow | null; loading: boolean } {
+  const placeId = lead?.place_id ?? null;
+  const name = lead?.name ?? '';
+  const address = lead?.address ?? '';
+  const isTarget = !!placeId && !!name && isUkAddress(address);
+  const q = useQuery({
+    queryKey: ['lead-ch-check', placeId, name, address],
+    enabled: isTarget && enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async (): Promise<CompaniesHouseCheckRow | null> => {
+      const { data } = await sb.from('companies_house_checks').select(COLUMNS).eq('place_id', placeId).maybeSingle();
+      if (data && isChCheckFresh(data as CompaniesHouseCheckRow, listingFingerprint(name, address), Date.now())) return data as CompaniesHouseCheckRow;
+      const r = await invokeEdge<{ ok: boolean; check?: CompaniesHouseCheckRow }>('companies-house-check', { placeId, name, address });
+      return r?.ok && r.check ? r.check : null;
+    },
+  });
+  return { isTarget, row: q.data ?? null, loading: isTarget && enabled && q.isLoading };
 }
