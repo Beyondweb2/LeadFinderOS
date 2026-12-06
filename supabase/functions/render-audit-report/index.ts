@@ -633,7 +633,10 @@ Deno.serve(async (req) => {
       nameNotJudgeable: data.nameNotJudgeable === true,
       classic: url.searchParams.get("design") === "classic",
     });
-    if (designKind) {
+    /* The website check wants the answers' model even for a page that keeps the classic design (a hook / AI check is classic): build it as a hook
+       (the few searches) only to read who AI named. A measuring or name-unjudgeable audit has nothing to say, so it gets no model. */
+    const modelKind = designKind ?? (wantCheck && !data.measuring && data.nameNotJudgeable !== true ? "hook" as const : null);
+    if (modelKind) {
       try {
         const bizName = audit.business_name ?? "";
         const trade = audit.business_type ?? "";
@@ -672,9 +675,9 @@ Deno.serve(async (req) => {
         };
         /* A first-contact report is the few searches of the hook: one answer per AI per search. */
         const hookQs = questions.slice(0, 3);
-        const hookRows = designKind === "hook" ? hookQs.map((q) => oppRows.find((r) => r.question.trim() === q)).filter((r): r is OppRow => !!r) : oppRows;
+        const hookRows = modelKind === "hook" ? hookQs.map((q) => oppRows.find((r) => r.question.trim() === q)).filter((r): r is OppRow => !!r) : oppRows;
         const model = buildReportModel(hookRows, octx, {
-          kind: designKind, businessName: bizName, town, dateLabel: data.generatedAtLabel, shareUrl: data.shareUrl,
+          kind: modelKind, businessName: bizName, town, dateLabel: data.generatedAtLabel, shareUrl: data.shareUrl,
           website: websiteSection, order: questions, hookQuestions: hookQs, bestCount: 10, readability,
           /* The SAME sign-up door the classic report uses (offerUrl: /onboarding/<slug>/?lead=<id>), only when the offer is shown:
              never to a paying client (showOffer), never in a prospect-only country, never without a lead (no attribution). */
@@ -687,7 +690,7 @@ Deno.serve(async (req) => {
            (nationwide) the country. Never the commonest place in the search list: that put "Clare" on Moments' baseline. */
         const au = audit as { business_address?: string | null; business_scope?: string | null; country?: string | null };
         /* The header says what the audit was SET UP to ask (39 searches x 3 asks), not what came back (94 answers read as 29 x 2). */
-        if (designKind !== "hook" && questions.length > 0 && (crawlRuns ?? []).length > 0) model.planned = { searches: questions.length, asks: (crawlRuns ?? []).length };
+        if (modelKind !== "hook" && questions.length > 0 && (crawlRuns ?? []).length > 0) model.planned = { searches: questions.length, asks: (crawlRuns ?? []).length };
         model.place = reportPlaceLabel({ town, address: au.business_address ?? null, scope: au.business_scope ?? null, country: au.country ?? null, fromSearches: model.where });
         /* "Re-check: 3 searches, asked 3 times each" beside the date (src/lib/prospectRecheck.ts). */
         if (isRecheckAudit) model.recheckLabel = recheckLabel(questions.length, Number((audit as { baseline_target_runs?: number | null }).baseline_target_runs ?? RECHECK_RUNS) || RECHECK_RUNS);
@@ -706,7 +709,7 @@ Deno.serve(async (req) => {
            searches its Discovery's STORED answers already name it on. Shown once, never re-measured for the client, never part
            of the guarantee: nothing above (the 20 targets, their counts, the frozen day-0 numbers) reads it. Older baselines
            (rules 1, incl. every paid baseline sold before v2) are unchanged. A failed read shows no section. */
-        if (designKind === "baseline" && rules >= 2) {
+        if (modelKind === "baseline" && rules >= 2) {
           try {
             const an = await alreadyNamedForBaseline(service, { id: audit.id, business_name: audit.business_name ?? null, website: ownWebsite || null, lead_id: leadId, created_at: (audit as { created_at: string }).created_at }, questions, { placeId: leadPlaceId });
             if (an) model.alreadyNamed = { dateLabel: an.dateLabel, searches: an.searches };
