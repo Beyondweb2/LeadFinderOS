@@ -63,12 +63,12 @@ Deno.serve(async (req) => {
     if (error) return json({ ok: false, error: "read_failed", detail: error.message }, 500);
     const rows = (data ?? []) as unknown as { lead_id: string; url: string | null; outreach_leads: { website?: string | null } | { website?: string | null }[] }[];
 
-    const done: { lead_id: string; level: string | null; findings: number }[] = [];
+    const done: { lead_id: string; site: string; level: string | null; findings: number; said?: string[] }[] = [];
     let failed = 0;
     for (const r of rows) {
       const lead = Array.isArray(r.outreach_leads) ? r.outreach_leads[0] : r.outreach_leads;
       const site = lead?.website || r.url;
-      if (!site) { done.push({ lead_id: r.lead_id, level: null, findings: 0 }); continue; }
+      if (!site) { done.push({ lead_id: r.lead_id, site: "", level: null, findings: 0 }); continue; }
       const homeUrl = crawlStartUrl(/^https?:\/\//i.test(site) ? site : `https://${site}`);
       const home = await readHome(homeUrl);
       const risk = await buildSiteRisk(homeUrl, home);
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
         const { error: upErr } = await service.from("lead_crawl_checks").update(siteRiskColumns(risk)).eq("lead_id", r.lead_id);
         if (upErr) { failed++; continue; }
       }
-      done.push({ lead_id: r.lead_id, level: risk.level, findings: risk.findings.length });
+      done.push({ lead_id: r.lead_id, site: homeUrl, level: risk.level, findings: risk.findings.length, ...(dry ? { said: risk.findings.map((f) => f.text) } : {}) });
       await new Promise((res) => setTimeout(res, PAUSE_MS));
     }
     const last = rows.length ? rows[rows.length - 1].lead_id : null;
