@@ -68,6 +68,9 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
       ) : (
         <p className="text-sm text-muted-foreground" data-testid="site-risk-clean">Nothing risky found on the homepage check.</p>
       )}
+      {risk?.site_risk_findings?.checks?.webRisk === 'clear' && (
+        <p className="text-[11px] text-muted-foreground" data-testid="site-risk-google-clear">Google shows no warning on this domain.</p>
+      )}
     </div>
   );
 }

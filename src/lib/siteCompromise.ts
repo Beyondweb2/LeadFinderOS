@@ -1,0 +1,158 @@
+/* SIGNS OF A COMPROMISE (2026-12-06, feat/site-compromise-signals) — part of Site risk (siteRisk.ts). PASSIVE ONLY: it reads the homepage
+   HTML crawl-check already fetched, plus Google's own verdict on the domain (Web Risk lookup, done by the caller).
+   ⛔ WORDING IS FACTUAL, NEVER "hacked": "Google shows a warning on this site", "the homepage contains hidden links to casino sites". We say
+   what is on the page, with the text quoted; we do not say how it got there. ⛔ Strict on purpose: a hidden block counts only when its own
+   text or links carry spam words, a redirect only when the script does something a normal site does not. A false claim to a business owner
+   costs more than a missed site. Pure — no network. */
+
+export interface CompromiseFinding {
+  id: string;
+  kind: 'google_warning' | 'hidden_spam' | 'redirect_script';
+  text: string;
+  evidence: string;
+}
+
+/** Spam topics, each a word list. Whole-word, case-insensitive. */
+const SPAM_TOPICS: { topic: string; re: RegExp }[] = [
+  { topic: 'casino or betting', re: /\b(casino|casinos|slots?|poker|roulette|blackjack|sportsbook|betting|bookmaker|togel|slot gacor|judi)\b/i },
+  { topic: 'pharmacy', re: /\b(viagra|cialis|levitra|kamagra|tramadol|xanax|pharmacy online|buy (?:generic )?(?:viagra|cialis)|erectile)\b/i },
+  { topic: 'payday loans', re: /\b(payday loans?|cash advance|instant loans?|online loans?|no credit check loans?)\b/i },
+  { topic: 'adult content', re: /\b(porn|porno|xxx|escort|sex cams?|hentai)\b/i },
+  { topic: 'counterfeit goods', re: /\b(replica (?:watches|bags)|fake rolex|cheap (?:nike|jerseys|ugg)|louis vuitton outlet|ray[- ]?ban outlet)\b/i },
+];
+
+/* Japanese spam: kana (hiragana / katakana) in a page that is not Japanese. Kanji alone is not used (shared with Chinese). */
+const KANA = /[぀-ヿ]/g;
+const KANA_MIN = 20;
+
+const HIDDEN_STYLE = /(display\s*:\s*none|visibility\s*:\s*hidden|(?:left|top|text-indent)\s*:\s*-\s*\d{3,}|font-size\s*:\s*0(?:px|pt|em)?\s*(?:;|$|["'])|height\s*:\s*0(?:px)?\s*;[^"']*overflow\s*:\s*hidden|opacity\s*:\s*0\s*(?:;|["']))/i;
+
+const decodeEntities = (s: string) => s.replace(/&amp;/g, '&').replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ');
+const stripTags = (s: string) => decodeEntities(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const snippet = (s: string, n = 220) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+
+function hostOf(u: string): string { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } }
+/** The last two labels (three for co.uk-style) — enough to tell "another site" from the same one. */
+export function baseDomain(host: string): string {
+  const p = host.replace(/^www\./, '').split('.').filter(Boolean);
+  if (p.length <= 2) return p.join('.');
+  const second = p[p.length - 2];
+  return ['co', 'org', 'com', 'ac', 'gov', 'net', 'ltd', 'plc', 'me'].includes(second) && p[p.length - 1].length === 2 ? p.slice(-3).join('.') : p.slice(-2).join('.');
+}
+
+function spamTopicsIn(text: string): string[] {
+  return SPAM_TOPICS.filter((t) => t.re.test(text)).map((t) => t.topic);
+}
+
+/** Hidden blocks (inline-styled invisible) whose own links or text carry spam words. */
+export function findHiddenSpam(html: string): CompromiseFinding[] {
+  const out: CompromiseFinding[] = [];
+  const src = html || '';
+  /* An element with an invisible inline style: take its opening tag and what follows up to its closing tag (a bounded window). */
+  const re = /<(div|span|p|ul|li|section|aside|font|small|a)\b([^>]*\bstyle\s*=\s*["'][^"']*["'][^>]*)>/gi;
+  let m: RegExpExecArray | null;
+  const seen = new Set<string>();
+  while ((m = re.exec(src))) {
+    const styleMatch = /\bstyle\s*=\s*["']([^"']*)["']/i.exec(m[2]);
+    if (!styleMatch || !HIDDEN_STYLE.test(styleMatch[1])) continue;
+    const from = m.index;
+    const close = new RegExp(`</${m[1]}>`, 'i').exec(src.slice(from + m[0].length, from + m[0].length + 6000));
+    const block = src.slice(from, from + m[0].length + (close ? close.index + close[0].length : 1500));
+    const links = [...block.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((l) => ({ href: decodeEntities(l[1]), text: stripTags(l[2]) }));
+    const own = m[1].toLowerCase() === 'a' ? [{ href: /href\s*=\s*["']([^"']*)["']/i.exec(m[2])?.[1] ?? '', text: stripTags(block) }] : [];
+    const all = [...links, ...own];
+    const topicsFound = new Set<string>();
+    for (const l of all) for (const t of spamTopicsIn(`${l.text} ${decodeEntities(l.href).replace(/[-_/.]/g, ' ')}`)) topicsFound.add(t);
+    /* Spam words in plain hidden text (no link) also count, but only when the block is mostly spam words, not a page that sells them. */
+    const plain = stripTags(block);
+    if (!all.length && spamTopicsIn(plain).length && plain.length < 600) for (const t of spamTopicsIn(plain)) topicsFound.add(t);
+    if (!topicsFound.size) continue;
+    const external = all.filter((l) => /^https?:\/\//i.test(l.href));
+    const key = [...topicsFound].sort().join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const topics = [...topicsFound];
+    out.push({
+      id: `hidden-spam-${out.length + 1}`, kind: 'hidden_spam',
+      text: `The homepage contains hidden ${all.length ? 'links' : 'text'} to ${topics.join(' and ')} that a visitor cannot see.`,
+      evidence: `A block hidden with the style "${snippet(styleMatch[1], 90)}" contains: ${snippet(plain || all.map((l) => l.href).join(' '))}${external.length ? ` (links to ${[...new Set(external.map((l) => hostOf(l.href)))].filter(Boolean).slice(0, 4).join(', ')})` : ''}`,
+    });
+    if (out.length >= 3) break;
+  }
+
+  /* Japanese-keyword spam: kana text on a page that does not declare Japanese. */
+  const lang = /<html[^>]*\blang\s*=\s*["']([a-z-]+)/i.exec(src)?.[1]?.toLowerCase() ?? '';
+  if (!lang.startsWith('ja')) {
+    const visibleSrc = src.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ');
+    const kana = visibleSrc.match(KANA) ?? [];
+    if (kana.length >= KANA_MIN) {
+      const at = visibleSrc.search(KANA);
+      out.push({
+        id: 'japanese-text', kind: 'hidden_spam',
+        text: `The homepage contains ${kana.length} Japanese characters although the page is not in Japanese.`,
+        evidence: `Page language is ${lang ? `"${lang}"` : 'not declared'}; text found near: ${snippet(stripTags(visibleSrc.slice(Math.max(0, at - 60), at + 160)))}`,
+      });
+    }
+  }
+  return out;
+}
+
+/** Scripts and tags that send a visitor to another site in a way a normal business site does not. */
+export function findRedirectScripts(html: string, siteHost: string): CompromiseFinding[] {
+  const out: CompromiseFinding[] = [];
+  const src = html || '';
+  const mine = baseDomain(siteHost);
+  const foreign = (u: string) => { const h = hostOf(u); return !!h && baseDomain(h) !== mine; };
+
+  /* A meta refresh to another site. */
+  for (const m of src.matchAll(/<meta[^>]+http-equiv\s*=\s*["']refresh["'][^>]*content\s*=\s*["']\s*(\d+)\s*;\s*url=([^"']+)["']/gi)) {
+    if (Number(m[1]) <= 2 && foreign(decodeEntities(m[2]).trim())) {
+      out.push({ id: 'redirect-meta', kind: 'redirect_script', text: `The homepage sends visitors straight to another website (${hostOf(decodeEntities(m[2]).trim())}).`, evidence: `Meta refresh after ${m[1]}s to ${snippet(decodeEntities(m[2]).trim(), 160)}` });
+      break;
+    }
+  }
+  const scripts = [...src.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)].map((s) => s[1]);
+  for (const body of scripts) {
+    if (body.length > 60_000) continue;
+    const assignsLocation = /(?:window\.|document\.|top\.|self\.)?location(?:\.href)?\s*=\s*|location\.(?:replace|assign)\s*\(/i.test(body);
+    /* Obfuscated: the target is built from base64 / char codes / unescape and then used as a location or written as a script. */
+    const obfuscated = /(?:atob\s*\(|String\.fromCharCode|unescape\s*\(\s*["']%|eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k)/i.test(body);
+    if (assignsLocation && /atob\s*\(|String\.fromCharCode|unescape\s*\(/i.test(body)) {
+      out.push({ id: 'redirect-obfuscated', kind: 'redirect_script', text: 'The homepage contains a script that hides where it sends visitors (the address is encoded before the redirect).', evidence: snippet(body, 240) });
+      break;
+    }
+    if (obfuscated && /document\.write\s*\(\s*(?:unescape|atob)/i.test(body)) {
+      out.push({ id: 'redirect-written-script', kind: 'redirect_script', text: 'The homepage contains a script that writes another encoded script into the page.', evidence: snippet(body, 240) });
+      break;
+    }
+    const plainTarget = /(?:window\.|document\.|top\.|self\.)?location(?:\.href)?\s*=\s*["'](https?:\/\/[^"']+)["']|location\.(?:replace|assign)\s*\(\s*["'](https?:\/\/[^"']+)["']/i.exec(body);
+    const target = plainTarget?.[1] ?? plainTarget?.[2];
+    /* Only when it fires unconditionally at load — not inside an if / function a normal site uses (language, mobile, login). */
+    if (target && foreign(target) && !/\bif\s*\(|function\s*\w*\s*\(|=>|addEventListener|onclick|setTimeout/i.test(body.replace(/^\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/g, '')) && body.length < 600) {
+      out.push({ id: 'redirect-external', kind: 'redirect_script', text: `The homepage contains a script that sends every visitor to another website (${hostOf(target)}).`, evidence: snippet(body, 240) });
+      break;
+    }
+  }
+  return out;
+}
+
+export interface WebRiskVerdict { threats: string[] }
+const THREAT_WORDS: Record<string, string> = { MALWARE: 'malware', SOCIAL_ENGINEERING: 'deceptive content (phishing)', UNWANTED_SOFTWARE: 'unwanted software' };
+
+export function googleWarningFinding(host: string, v: WebRiskVerdict | null, checkedAt: string): CompromiseFinding | null {
+  if (!v || !v.threats.length) return null;
+  const words = v.threats.map((t) => THREAT_WORDS[t] ?? t.toLowerCase().replace(/_/g, ' '));
+  return {
+    id: 'google-warning', kind: 'google_warning',
+    text: `Google shows a warning on this site (flagged for ${words.join(' and ')}).`,
+    evidence: `Google Web Risk lookup of ${host} on ${checkedAt.slice(0, 10)} returned: ${v.threats.join(', ')}.`,
+  };
+}
+
+export function compromiseFindings(i: { html: string; host: string; webRisk: WebRiskVerdict | null; checkedAt: string; readable: boolean }): CompromiseFinding[] {
+  const out: CompromiseFinding[] = [];
+  const g = googleWarningFinding(i.host, i.webRisk, i.checkedAt);
+  if (g) out.push(g);
+  if (i.readable) out.push(...findHiddenSpam(i.html), ...findRedirectScripts(i.html, i.host));
+  return out;
+}
