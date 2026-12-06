@@ -25,7 +25,7 @@ export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   { id: '2026-12-06-site-risk', date: '2026-12-06', title: 'Site risk: which prospects have a website at risk of being hacked or going down', audience: 'admin',
-    body: 'Outreach now shows a Site risk pill (low, medium, high) beside the website score, the lead's crawl panel lists what we found with the evidence, and there is a new Site risk filter. It only reads what any visitor's browser gets.',
+    body: 'Outreach now shows a Site risk pill (low, medium, high) beside the website score, the crawl panel lists what we found with the evidence, and there is a new Site risk filter. It only reads what any visitor browser gets.',
     report: {
       added: ['A Site risk pill and filter on Outreach.', 'In the crawl panel: old WordPress or plugin versions, no HTTPS or a bad certificate, a site that did not answer or was very slow, and missing basic security headers, each with its evidence.'],
       changed: ['The website crawl now also records the risk from the homepage it already reads. No extra paid calls.'],
