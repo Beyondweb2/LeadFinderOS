@@ -76,16 +76,28 @@ async function plainHttpAnswers(httpsUrl: string): Promise<boolean> {
   } catch { return false; } finally { clearTimeout(t); }
 }
 
+/** When the homepage came over plain http: does the https address of the same site answer? (One ordinary GET, same honest crawler name.) */
+async function httpsAnswers(httpUrl: string): Promise<boolean> {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), 8_000);
+  try {
+    const res = await fetch(httpUrl.replace(/^http:/i, "https:"), { headers: { ...SITE_CHECK_HEADERS }, redirect: "follow", signal: c.signal });
+    try { await res.body?.cancel(); } catch { /* closed */ }
+    return res.status > 0 && res.status < 500;
+  } catch { return false; } finally { clearTimeout(t); }
+}
+
 /** Judge a homepage read. Never throws; null only when the rules themselves failed. */
 export async function buildSiteRisk(homeUrl: string, r: HomeReadForRisk, checkedAt = new Date().toISOString()): Promise<SiteRisk | null> {
   try {
     const tlsOrRefused = !r.responded && /certificate|cert\b|tls|ssl|handshake|refused|reset|unreachable|econnrefused|connect/i.test(r.error ?? "");
     const certError = /certificate|cert\b|tls|ssl|handshake|self[- ]signed|expired/i.test(r.error ?? "");
     const plainHttpAnswered = tlsOrRefused && !certError && /^https:/i.test(homeUrl) ? await plainHttpAnswers(homeUrl) : null;
+    const httpsAnswered = r.responded && /^http:/i.test(r.finalUrl || homeUrl) ? await httpsAnswers(r.finalUrl || homeUrl) : null;
     const latest = r.responded && !r.blocked ? await latestVersionsFor(r.html) : null;
     return assessSiteRisk({
       homeUrl, finalUrl: r.finalUrl || homeUrl, responded: r.responded, status: r.status, blocked: r.blocked, error: r.error ?? null,
-      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered, checkedAt, latest,
+      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered, httpsAnswered, checkedAt, latest,
     });
   } catch (e) {
     console.error("[site-risk] failed:", (e as Error).message);
