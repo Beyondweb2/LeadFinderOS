@@ -24,7 +24,7 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
-  { id: '2026-12-07-site-risk-signs', date: '2026-12-07', title: 'Site risk now also shows warning signs on a website: a Google warning, hidden spam, odd redirects', audience: 'admin',
+  { id: '2026-12-06-site-risk-signs', date: '2026-12-06', title: 'Site risk now also shows warning signs on a website: a Google warning, hidden spam, odd redirects', audience: 'admin',
     body: 'The Site risk check now also looks for three warning signs: Google showing a warning on the site, hidden spam links or text in the homepage, and scripts that send visitors to another website. Each is high risk and shows the exact text found.',
     report: {
       added: ['Warning signs in the Site risk panel, always high: Google shows a warning on the site, the homepage contains hidden spam links or text, the homepage contains a script that redirects visitors.', 'Each one quotes the evidence found. The wording says what is on the page, never that a site was hacked.'],
