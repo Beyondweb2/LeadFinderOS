@@ -5,6 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { CrawlRow, CrawlStoredResult } from '@/lib/crawlResult';
 import type { SiteScoreEvidence, StoredSiteScore } from '@/lib/siteScore';
+import type { StoredSiteRisk } from '@/lib/siteRisk';
 
 // lead_crawl_checks isn't in the generated types (same as useInbox) → an untyped `from`.
 // deno-lint-ignore no-explicit-any
@@ -22,9 +23,9 @@ const sb = supabase as unknown as { from: (t: string) => any };
    check (the popup, the lead popup) reads the full row through useLeadCrawl below. Aliased to `result` so every
    reader keeps its shape. */
 /* The site score (2026-10-23, src/lib/siteScore.ts): its small stored columns ride the same read — never the result. */
-export const LEAD_CRAWL_LIST_SELECT = 'lead_id, result:result_slim, created_at, site_score, site_score_state, site_score_version, site_score_reasons, site_score_detail';
+export const LEAD_CRAWL_LIST_SELECT = 'lead_id, result:result_slim, created_at, site_score, site_score_state, site_score_version, site_score_reasons, site_risk, site_risk_findings, site_score_detail';
 
-export interface LeadCrawlListRow extends StoredSiteScore { lead_id: string | null; result: CrawlStoredResult | null; created_at: string }
+export interface LeadCrawlListRow extends StoredSiteScore, StoredSiteRisk { lead_id: string | null; result: CrawlStoredResult | null; created_at: string }
 
 async function fetchLeadCrawls(label: string): Promise<LeadCrawlListRow[]> {
   const res = await fetchAllRows<LeadCrawlListRow>(label, (from, to) =>
@@ -76,6 +77,21 @@ export function useLeadSiteScore(leadId: string | null | undefined, enabled = tr
   return { score: query.data ?? null, isLoading: query.isLoading, isError: query.isError, refetch: query.refetch };
 }
 
+/** ONE lead's Site risk with its findings (src/lib/siteRisk.ts) — the crawl panel. Same ['lead-crawls', …] prefix, so a crawl finishing refreshes it. */
+export const LEAD_SITE_RISK_SELECT = 'site_risk, site_risk_findings, site_risk_at';
+export function useLeadSiteRisk(leadId: string | null | undefined, enabled = true) {
+  const query = useQuery({
+    queryKey: ['lead-crawls', 'risk', leadId ?? null],
+    enabled: !!leadId && enabled,
+    queryFn: async (): Promise<StoredSiteRisk | null> => {
+      const { data, error } = await sb.from('lead_crawl_checks').select(LEAD_SITE_RISK_SELECT).eq('lead_id', leadId).maybeSingle();
+      if (error) throw error;
+      return data ?? null;
+    },
+  });
+  return { risk: query.data ?? null, isLoading: query.isLoading, isError: query.isError };
+}
+
 export function useLeadCrawls(label = 'Outreach (crawl checks)') {
   const { user } = useAuth();
   const query = useQuery({
@@ -93,6 +109,7 @@ export function useLeadCrawls(label = 'Outreach (crawl checks)') {
         m.set(c.lead_id, {
           result: c.result, created_at: c.created_at,
           siteScore: { site_score: c.site_score, site_score_state: c.site_score_state, site_score_version: c.site_score_version, site_score_reasons: c.site_score_reasons, site_score_detail: c.site_score_detail },
+          siteRisk: { site_risk: c.site_risk ?? null, site_risk_findings: c.site_risk_findings ?? null },
         });
       }
     }

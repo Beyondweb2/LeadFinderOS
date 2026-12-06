@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-06-site-risk', date: '2026-12-06', title: 'Site risk: which prospects have a website at risk of being hacked or going down', audience: 'admin',
+    body: 'Outreach now shows a Site risk pill (low, medium, high) beside the website score, the lead's crawl panel lists what we found with the evidence, and there is a new Site risk filter. It only reads what any visitor's browser gets.',
+    report: {
+      added: ['A Site risk pill and filter on Outreach.', 'In the crawl panel: old WordPress or plugin versions, no HTTPS or a bad certificate, a site that did not answer or was very slow, and missing basic security headers, each with its evidence.'],
+      changed: ['The website crawl now also records the risk from the homepage it already reads. No extra paid calls.'],
+      removed: [],
+      effect: 'You can find local businesses whose sites are exposed and say a true, specific thing to the owner. Team only: nothing is sent or shown to a prospect.',
+    } },
   { id: '2026-12-05-email-bounce-guard', date: '2026-12-05', title: 'Send more info: email only to addresses they gave us, never to a bounced one', audience: 'all',
     body: 'If they are already chatting with us on WhatsApp or text, Send more info no longer offers email: the report goes in that chat as a link. Email is only for an address they gave us themselves, and never to one that bounced before, has no mail server, or is an obvious typo (like gmial.com).',
     report: {

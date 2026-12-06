@@ -437,3 +437,8 @@ verify_jwt = true
 # role + lead access checked in the handler.
 [functions.send-more-info]
 verify_jwt = true
+
+# Site risk backfill (2026-12-06): gives already-crawled UK leads their Site risk, a few at a time. Handler-side requireAdmin (or CRON_SECRET).
+# One ordinary GET per homepage + the public wordpress.org version lookup; no paid calls, sends nothing.
+[functions.site-risk-backfill]
+verify_jwt = false

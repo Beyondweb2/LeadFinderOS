@@ -8,6 +8,7 @@ import type { CrawlSignals, CrawlVerdict } from './crawlCheck';
 import type { SiteInfo } from './siteInfo';
 import type { SiteEvidence } from './siteEvidence';
 import type { StoredSiteScore } from './siteScore';
+import type { StoredSiteRisk } from './siteRisk';
 
 export interface CrawlStoredResult {
   version?: number;
@@ -29,4 +30,6 @@ export interface CrawlRow {
   created_at: string;
   /** The team-only site score columns (siteScore.ts) — the lists' read only; absent elsewhere. */
   siteScore?: StoredSiteScore | null;
+  /** The team-only Site risk columns (siteRisk.ts) — the lists' read only. */
+  siteRisk?: StoredSiteRisk | null;
 }
