@@ -62,6 +62,10 @@ export async function latestVersionsFor(html: string): Promise<SiteRiskLatest | 
 const WEB_RISK_MAX_PER_INVOCATION = 120; // per minute
 let webRiskCalls = 0;
 let webRiskWindowAt = 0;
+let webRiskLastStatus: number | null = null;
+let webRiskLastError: string | null = null;
+/** For the Google-only pass: why the last lookup failed (HTTP status + Google's message), so a bad key / disabled API is visible. */
+export const webRiskDiagnostic = () => ({ status: webRiskLastStatus, error: webRiskLastError });
 const webRiskCache = new Map<string, { at: number; v: WebRiskVerdict | null }>();
 export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | null> {
   const key = Deno.env.get("GOOGLE_WEB_RISK_API_KEY");
@@ -80,7 +84,12 @@ export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | n
     const qs = new URLSearchParams({ uri: `https://${host}/` });
     for (const th of ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"]) qs.append("threatTypes", th);
     const res = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${qs}`, { signal: c.signal, headers: { "X-Goog-Api-Key": key } });
-    if (!res.ok) { await res.body?.cancel(); return null; }
+    webRiskLastStatus = res.status;
+    if (!res.ok) {
+      /* Google's error text names the cause (API not enabled, key restricted, quota) and never contains the key. */
+      webRiskLastError = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+      return null;
+    }
     const j = await res.json() as { threat?: { threatTypes?: string[] } };
     const v: WebRiskVerdict = { threats: Array.isArray(j?.threat?.threatTypes) ? j.threat!.threatTypes!.filter((x) => typeof x === "string") : [] };
     webRiskCache.set(host, { at: Date.now(), v });

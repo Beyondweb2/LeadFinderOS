@@ -7,7 +7,7 @@
 // `dry_run` judges and returns the levels without writing anything.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { refusalBody, requireAdmin } from "../_shared/access.ts";
-import { buildSiteRisk, lookupWebRisk, securityHeadersOf } from "../_shared/site-risk-fetch.ts";
+import { buildSiteRisk, lookupWebRisk, securityHeadersOf, webRiskDiagnostic } from "../_shared/site-risk-fetch.ts";
 import { siteRiskColumns, withWebRisk, type SiteRiskStoredFindings } from "../../../src/lib/siteRisk.ts";
 import { SITE_CHECK_HEADERS, SITE_FETCH_TIMEOUT_MS } from "../../../src/lib/siteReadIdentity.ts";
 import { crawlStartUrl } from "../../../src/lib/crawlUrl.ts";
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
         if (verdict!.threats.length) counts.flagged++; else counts.clear++;
       }
       const lastG = grows.length ? grows[grows.length - 1].lead_id : null;
-      return json({ ok: true, google_only: true, dry_run: dry, checked: grows.length, ...counts, next_after: grows.length >= gLimit ? lastG : null });
+      return json({ ok: true, google_only: true, dry_run: dry, checked: grows.length, ...counts, ...(counts.no_answer ? { google: webRiskDiagnostic() } : {}), next_after: grows.length >= gLimit ? lastG : null });
     }
 
     const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(Number(body.limit) || DEFAULT_LIMIT)));
