@@ -7,8 +7,8 @@
 // `dry_run` judges and returns the levels without writing anything.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { refusalBody, requireAdmin } from "../_shared/access.ts";
-import { buildSiteRisk, securityHeadersOf } from "../_shared/site-risk-fetch.ts";
-import { siteRiskColumns } from "../../../src/lib/siteRisk.ts";
+import { buildSiteRisk, lookupWebRisk, securityHeadersOf } from "../_shared/site-risk-fetch.ts";
+import { siteRiskColumns, withWebRisk, type SiteRiskStoredFindings } from "../../../src/lib/siteRisk.ts";
 import { SITE_CHECK_HEADERS, SITE_FETCH_TIMEOUT_MS } from "../../../src/lib/siteReadIdentity.ts";
 import { crawlStartUrl } from "../../../src/lib/crawlUrl.ts";
 
@@ -50,9 +50,41 @@ Deno.serve(async (req) => {
       const who = await requireAdmin(req, service);
       if (!who.ok) return json(refusalBody(who), who.status);
     }
-    const body = await req.json().catch(() => ({})) as { limit?: number; after?: string | null; dry_run?: boolean; redo?: boolean };
-    const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(Number(body.limit) || DEFAULT_LIMIT)));
+    const body = await req.json().catch(() => ({})) as { limit?: number; after?: string | null; dry_run?: boolean; redo?: boolean; google_only?: boolean };
     const dry = body.dry_run === true;
+
+    /* GOOGLE-ONLY PASS (2026-12-06): for leads already checked without Google ("not run"), ask Google Web Risk about the domain and merge its
+       answer into the stored risk. No request to the site, no re-crawl; one Google call per lead. Needs GOOGLE_WEB_RISK_API_KEY. */
+    if (body.google_only === true) {
+      const gLimit = Math.max(1, Math.min(50, Math.floor(Number(body.limit) || 40)));
+      let gq = service.from("lead_crawl_checks").select("lead_id, url, site_risk_findings, outreach_leads!inner(id, website, country)")
+        .in("outreach_leads.country", ["UK", "GB", "United Kingdom"]).not("site_risk", "is", null)
+        .or("site_risk_findings->checks->>webRisk.is.null,site_risk_findings->checks->>webRisk.eq.not_run")
+        .order("lead_id", { ascending: true }).limit(gLimit);
+      if (body.after) gq = gq.gt("lead_id", body.after);
+      const { data: gdata, error: gerr } = await gq;
+      if (gerr) return json({ ok: false, error: "read_failed", detail: gerr.message }, 500);
+      const grows = (gdata ?? []) as unknown as { lead_id: string; url: string | null; site_risk_findings: SiteRiskStoredFindings | null; outreach_leads: { website?: string | null } | { website?: string | null }[] }[];
+      const counts = { clear: 0, flagged: 0, no_answer: 0, no_site: 0 };
+      for (const r of grows) {
+        const lead = Array.isArray(r.outreach_leads) ? r.outreach_leads[0] : r.outreach_leads;
+        const site = lead?.website || r.url;
+        if (!site) { counts.no_site++; continue; }
+        const homeUrl = crawlStartUrl(/^https?:\/\//i.test(site) ? site : `https://${site}`);
+        const verdict = await lookupWebRisk(homeUrl);
+        const cols = withWebRisk(r.site_risk_findings, new URL(homeUrl).hostname, verdict, new Date().toISOString());
+        if (!cols) { counts.no_answer++; continue; }
+        if (!dry) {
+          const { error: upErr } = await service.from("lead_crawl_checks").update(cols).eq("lead_id", r.lead_id);
+          if (upErr) { counts.no_answer++; continue; }
+        }
+        if (verdict!.threats.length) counts.flagged++; else counts.clear++;
+      }
+      const lastG = grows.length ? grows[grows.length - 1].lead_id : null;
+      return json({ ok: true, google_only: true, dry_run: dry, checked: grows.length, ...counts, next_after: grows.length >= gLimit ? lastG : null });
+    }
+
+    const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(Number(body.limit) || DEFAULT_LIMIT)));
 
     /* UK leads that already have a stored website check. Ordered by lead id so `after` pages through them. */
     let q = service.from("lead_crawl_checks").select("lead_id, url, site_risk, outreach_leads!inner(id, website, country)")
