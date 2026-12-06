@@ -39,9 +39,9 @@ export function siteCheckLinkAllowed(level: string | null | undefined): boolean 
 /* ── the two stat boxes, and the sources line ── */
 export const SITE_CHECK_STATS: readonly { big: string; text: string; source: string }[] = [
   { big: 'Nearly 1 in 2', text: 'UK small businesses were hit by a cyber attack or breach last year', source: 'UK Government Cyber Security Breaches Survey' },
-  { big: '9 in 10', text: 'website security holes are in old add-ons', source: 'Patchstack, 2026' },
+  { big: '9 in 10', text: 'WordPress security holes are in add-ons', source: 'Patchstack, 2026' },
 ];
-export const SITE_CHECK_SOURCES = 'Sources: UK Government, Cyber Security Breaches Survey; Patchstack, State of WordPress Security 2026.';
+export const SITE_CHECK_SOURCES = 'Sources: UK Government, Cyber Security Breaches Survey; Patchstack, 2026.';
 export const SITE_CHECK_BASIS = 'Based on a public check of your website only.';
 
 /** Words that must never appear on the page (the test scans every rendered string for them). */
@@ -102,20 +102,21 @@ export function siteCheckLines(stored: SiteRiskStoredFindings | null | undefined
         const v = WP_VERSION.exec(f.text)?.[1] ?? stored?.wordpress?.version ?? null;
         const latest = latestWpIn(f.text);
         if (!v || !latest || !wpMajorBehind(v, latest, checkedAtIso)) { text = null; break; }
-        text = `Your website runs on WordPress ${v}, released over ${wpYearsBehind(v, checkedAtIso)} years ago and a full version behind the current one.`;
+        text = `Your website runs on WordPress software that is over ${wpYearsBehind(v, checkedAtIso)} years out of date.`;
         break;
       }
       case 'https':
         text = f.id === 'http-no-redirect'
-          ? 'Anyone who types your plain web address gets a page browsers label "Not secure".'
-          : 'Your website is not on HTTPS, so browsers label it "Not secure".';
+          ? 'Anyone who types your plain web address gets a page with no padlock, which browsers label "Not secure".'
+          : `Your website has no padlock, so browsers warn visitors it's "Not secure".`;
         break;
       case 'certificate': text = "Your website's security certificate is not valid, so visitors' browsers warn them before they get in."; break;
       case 'down': text = f.level === 'high' ? 'Your website was showing a server error when we checked it.' : 'Your website did not answer when we checked it.'; break;
       case 'slow': text = f.text.replace(/^The homepage took/, 'Your homepage took'); break;
       case 'google_warning': text = 'Google is showing a warning on your website.'; break;
-      case 'hidden_spam': text = f.text.replace(/^The homepage contains/, 'Your homepage contains'); break;
-      case 'redirect_script': text = f.text.replace(/^The homepage/, 'Your homepage'); break;
+      /* ⛔ hidden_spam and redirect_script are NOT shown or counted on this page yet (Paul, 2026-12-06): kept in the app only,
+         until the detector is spot-checked (docs/site-risk-spam-spotcheck.md). */
+      case 'hidden_spam': case 'redirect_script': text = null; break;
       default: text = null;
     }
     if (text) out.push({ level: f.level, text });
@@ -186,18 +187,19 @@ export function tradeCorroborated(businessType: string | null | undefined, busin
   return !!re && re.test(`${businessName} ${domain}`);
 }
 
-/** The AI line, only when Gemini AND Google's AI Overview did not name the business and the audit's answers named other firms.
- *  `what`: "a plumber"; `where`: the town. Returns null otherwise — never a guess. */
-export function siteCheckAiLine(m: {
+export interface SiteCheckAi { what: string; where: string; names: string[] }
+
+/** The "who AI recommends instead" block's data, only when Gemini AND Google's AI Overview did not name the business and the audit's
+ *  answers named other firms (up to 3, tidied). Returns null otherwise: never a guess. */
+export function siteCheckAiBlock(m: {
   engines: { gemini: { named: number; answers: number } };
   overview: { named: number };
   rivals: { name: string }[];
-}, what: string, where: string): string | null {
+}, what: string, where: string): SiteCheckAi | null {
   if (!(m.engines.gemini.answers > 0 && m.engines.gemini.named === 0 && m.overview.named === 0)) return null;
   const names = [...new Set(m.rivals.map((r) => tidyBusinessName(r.name)).filter(Boolean))].slice(0, 3);
   if (!names.length || !what.trim() || !where.trim()) return null;
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return `We asked AI for ${what.trim()} in ${where.trim()}. It recommended ${list}, not you.`;
+  return { what: what.trim(), where: where.trim(), names };
 }
 
 /* ── the page ── */
@@ -211,7 +213,7 @@ export interface SiteCheckInput {
   lines: SiteCheckLine[];
   /** Every high / medium problem the check made, for the bar's count and colour (>= lines.length). Absent = lines. */
   problemCount?: number;
-  aiLine: string | null;
+  ai: SiteCheckAi | null;
   /** "6 Dec 2026" — top right of the header. */
   dateLabel?: string | null;
 }
@@ -252,7 +254,7 @@ body{margin:0;background:#f1efe9;color:var(--txt);font-family:-apple-system,Blin
 .sc-find li{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-size:16px}
 .sc-tag{flex:none;margin-top:1px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:6px;min-width:64px;text-align:center}
 .sc-tag--high{background:#fde8e8;color:var(--red)}.sc-tag--medium{background:#fff1d6;color:#8a5a00}
-.sc-ai{margin:10px 0 0;background:#f7f5f1;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-size:16px}
+.sc-ai{background:#f7f5f1;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:16px}.sc-ai-q{margin:0 0 10px;color:var(--mut);font-size:14px}.sc-rank{list-style:none;margin:0;padding:0;display:grid;gap:8px}.sc-rank li{display:flex;align-items:center;gap:10px;font-weight:600}.sc-n{flex:none;width:22px;height:22px;border-radius:50%;background:#e4e1d8;color:var(--ink);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}.sc-not{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);color:var(--red);font-weight:800}
 .sc-stats{display:grid;grid-template-columns:1fr;gap:10px}
 .sc-stat{border:1px solid var(--line);border-top:3px solid var(--red);border-radius:10px;padding:11px 13px}
 .sc-stat b{display:block;font-size:20px;line-height:1.1;color:var(--ink)}.sc-stat span{display:block;font-size:13.5px;margin-top:3px}.sc-stat small{display:block;margin-top:4px;color:var(--mut);font-size:11.5px}
@@ -272,12 +274,17 @@ export function renderSiteCheckHtml(i: SiteCheckInput): string {
   const name = tidyBusinessName(i.businessName) || i.businessName;
   const n = Math.max(i.problemCount ?? 0, i.lines.length);
   const worst = i.lines.some((l) => l.level === 'high') ? 'high' : i.lines.length ? 'medium' : null;
-  const bar = worst ? `<div class="sc-bar sc-bar--${worst}" data-testid="sc-bar" data-level="${worst}"><b>${worst === 'high' ? 'High risk' : 'Needs attention'}</b><span>We found ${n} problem${n === 1 ? '' : 's'} on your website that hackers look for</span></div>` : '';
+  const bar = worst ? `<div class="sc-bar sc-bar--${worst}" data-testid="sc-bar" data-level="${worst}"><b>${worst === 'high' ? 'High risk' : 'Needs attention'}</b><span>We found ${n} problem${n === 1 ? '' : 's'} on your website</span></div>` : '';
   const wa = `https://wa.me/${FINDABLE_CONTACT_WHATSAPP}?text=${encodeURIComponent(`Hi, this is ${name} - I saw my website check and I'd like the free 10-minute call.`)}`;
-  const found = i.lines.length || i.aiLine ? `
+  const found = i.lines.length || i.ai ? `
 <h2 data-testid="sc-found">What we found${i.domain ? ` on ${esc(i.domain)}` : ''}</h2>
 ${i.lines.length ? `<ul class="sc-find">${i.lines.map((l) => `<li data-level="${l.level}"><span class="sc-tag sc-tag--${l.level}">${l.level === 'high' ? 'High' : 'Medium'}</span><span>${esc(l.text)}</span></li>`).join('')}</ul>` : ''}
-${i.aiLine ? `<p class="sc-ai" data-testid="sc-ai">${esc(i.aiLine)}</p>` : ''}` : '';
+` : '';
+  const aiBlock = i.ai ? `
+<h2>Who AI recommends instead of you</h2>
+<div class="sc-ai" data-testid="sc-ai"><p class="sc-ai-q">We asked AI for ${esc(i.ai.what)} in ${esc(i.ai.where)}.</p>
+<ol class="sc-rank">${i.ai.names.map((n, k) => `<li><span class="sc-n">${k + 1}</span><span>${esc(n)}</span></li>`).join('')}</ol>
+<p class="sc-not">Not ${esc(name)}</p></div>` : '';
   return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Website check for ${esc(name)} | Findable</title><meta name="robots" content="noindex, nofollow, noarchive, nosnippet"><meta name="theme-color" content="#ffffff">
 <style>${CSS}</style></head><body><div class="sc">
@@ -285,7 +292,7 @@ ${i.aiLine ? `<p class="sc-ai" data-testid="sc-ai">${esc(i.aiLine)}</p>` : ''}` 
 ${bar}
 <main class="sc-body">
 <h1 class="sc-name" data-testid="sc-for">${esc(name)}</h1>${i.town ? `<p class="sc-town">${esc(i.town)}</p>` : ''}
-${found}
+${found}${aiBlock}
 <h2>Why it matters</h2>
 <div class="sc-stats">${SITE_CHECK_STATS.map((s) => `<div class="sc-stat"><b>${esc(s.big)}</b><span>${esc(s.text)}</span><small>${esc(s.source)}</small></div>`).join('')}</div>
 <h2>How we fix it</h2>

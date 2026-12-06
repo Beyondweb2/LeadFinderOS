@@ -1,7 +1,7 @@
 /* The website check page (src/lib/siteCheckReport.ts), the new-lead check queue, and the two new trades. */
 import { canonicalTrade, TRADES, tradeSearchWord } from "../src/lib/trades.ts";
 import {
-  SITE_CHECK_BANNED, renderSiteCheckHtml, siteCheckAiLine, siteCheckLines, siteCheckLinkAllowed, siteCheckUrl, splitCheckSlug, wpYearsBehind, domainOf, tradePhrase, tidyBusinessName, tradeCorroborated, wpMajorBehind,
+  SITE_CHECK_BANNED, renderSiteCheckHtml, siteCheckAiBlock, siteCheckLines, siteCheckLinkAllowed, siteCheckUrl, splitCheckSlug, wpYearsBehind, domainOf, tradePhrase, tidyBusinessName, tradeCorroborated, wpMajorBehind,
 } from "../src/lib/siteCheckReport.ts";
 import { hasCheckableWebsite, makeCheckQueue, queueNewLeadSiteCheck } from "../src/lib/newLeadSiteCheck.ts";
 import type { SiteRiskStoredFindings } from "../src/lib/siteRisk.ts";
@@ -33,12 +33,12 @@ ok(lines.length === 3, "at most 3 lines");
 ok(siteCheckLines(stored, "2026-12-06T10:00:00Z", 99).length === 4, "all problems counted when asked (wp, google, slow, plugins)");
 ok(lines.every((l) => l.level === "high" || l.level === "medium"), "no low finding shown");
 ok(lines[0].level === "high" && lines[1].level === "high", "high first");
-ok(/WordPress 5\.8, released over 5 years ago and a full version behind/.test(lines.map((l) => l.text).join(" ")), "WordPress 5.8 vs 6.9 is a full version behind");
+ok(/WordPress software that is over 5 years out of date/.test(lines.map((l) => l.text).join(" ")), "WordPress 5.8 vs 6.9 is a full version behind");
 ok(!/security fixes/.test(lines.map((l) => l.text).join(" ")), "never claims security fixes ended");
 const wp = (v: string, cur: string, level = "high") => siteCheckLines({ version: 1, wordpress: null, findings: [F("wp-core", "wordpress", level, `The site is running WordPress ${v}; the current version is ${cur}.`)] } as never, "2026-12-06T00:00:00Z");
 ok(wp("6.7", "6.9", "medium").length === 0 && wp("6.4", "6.9", "high").length === 0, "WordPress only branches behind: not shown");
 ok(wp("6.9", "7.0").length === 0 && wp("6.7", "7.0").length === 0, "6.x beside a new 7.0 is not shown (under 3 years old)");
-ok(wp("5.9", "6.9").length === 1 && wpMajorBehind("5.9", "6.9", "2026-12-06T00:00:00Z") && !wpMajorBehind("6.9", "6.9", "2026-12-06T00:00:00Z"), "a full major behind is shown");
+ok(wp("5.9", "6.9").length === 1 && /over 4 years out of date/.test(wp("5.9", "6.9")[0].text) && wpMajorBehind("5.9", "6.9", "2026-12-06T00:00:00Z") && !wpMajorBehind("6.9", "6.9", "2026-12-06T00:00:00Z"), "a full major behind is shown");
 ok(wpYearsBehind("5.8.3", "2026-12-06T00:00:00Z") === 5 && wpYearsBehind("6.9", "2026-06-01T00:00:00Z") === 0, "years behind from release month");
 ok(siteCheckLines(null, "2026-12-06T00:00:00Z").length === 0, "no stored check, no lines");
 ok(siteCheckLines({ version: 1, wordpress: null, findings: [F("headers", "headers", "low", "x")] } as never, "2026-12-06T00:00:00Z").length === 0, "low only = nothing to say");
@@ -59,27 +59,34 @@ ok(!tradeCorroborated("kava cafe", "Sinners", "x.com") && !tradeCorroborated("",
 
 /* AI line */
 const m = (g: number, ga: number, ov: number, names: string[]) => ({ engines: { gemini: { named: g, answers: ga } }, overview: { named: ov }, rivals: names.map((name) => ({ name })) });
-ok(siteCheckAiLine(m(0, 6, 0, ["Ace", "Bolt", "Cox", "Dee"]), "a solicitor", "Chippenham") === "We asked AI for a solicitor in Chippenham. It recommended Ace, Bolt and Cox, not you.", "AI line names three firms");
-ok(siteCheckAiLine(m(1, 6, 0, ["Ace"]), "a solicitor", "Chippenham") === null, "Gemini names them: no line");
-ok(siteCheckAiLine(m(0, 6, 2, ["Ace"]), "a solicitor", "Chippenham") === null, "Google AI names them: no line");
-ok(siteCheckAiLine(m(0, 0, 0, ["Ace"]), "a solicitor", "Chippenham") === null, "no Gemini answers: no line");
-ok(siteCheckAiLine(m(0, 6, 0, []), "a solicitor", "Chippenham") === null, "no firms: no line");
+ok(JSON.stringify(siteCheckAiBlock(m(0, 6, 0, ["Ace", "Bolt", "Cox", "Dee"]), "a solicitor", "Chippenham")) === JSON.stringify({ what: "a solicitor", where: "Chippenham", names: ["Ace", "Bolt", "Cox"] }), "AI block lists three firms");
+ok(siteCheckAiBlock(m(1, 6, 0, ["Ace"]), "a solicitor", "Chippenham") === null, "Gemini names them: no line");
+ok(siteCheckAiBlock(m(0, 6, 2, ["Ace"]), "a solicitor", "Chippenham") === null, "Google AI names them: no line");
+ok(siteCheckAiBlock(m(0, 0, 0, ["Ace"]), "a solicitor", "Chippenham") === null, "no Gemini answers: no line");
+ok(siteCheckAiBlock(m(0, 6, 0, []), "a solicitor", "Chippenham") === null, "no firms: no line");
 
 ok(tradePhrase("Plumbers") === "a plumber" && tradePhrase("Driving instructors") === "a driving instructor" && tradePhrase("locksmith") === "a locksmith" && tradePhrase("Accountants") === "an accountant" && tradePhrase("") === "", "trade phrase");
+/* spam / redirect are held back; plain English only */
+const held = siteCheckLines({ version: 1, wordpress: null, findings: [F("s", "hidden_spam", "high", "The homepage contains hidden links to casino"), F("r", "redirect_script", "high", "The homepage has a redirect")] } as never, "2026-12-06T00:00:00Z", 99);
+ok(held.length === 0, "hidden spam and redirect findings are not shown or counted");
+const https = siteCheckLines({ version: 1, wordpress: null, findings: [F("no-https", "https", "high", "x")] } as never, "2026-12-06T00:00:00Z");
+ok(https[0].text === `Your website has no padlock, so browsers warn visitors it's "Not secure".`, "padlock wording");
 /* the page */
-const html = renderSiteCheckHtml({ businessName: "Kingsley Pike <b>", town: "Chippenham", domain: domainOf("https://www.kingsleypike.co.uk/x"), lines, problemCount: 5, aiLine: "We asked AI for a solicitor in Chippenham. It recommended Ace, not you.", dateLabel: "6 Dec 2026" });
+const html = renderSiteCheckHtml({ businessName: "Kingsley Pike <b>", town: "Chippenham", domain: domainOf("https://www.kingsleypike.co.uk/x"), lines, problemCount: 5, ai: { what: "a solicitor", where: "Chippenham", names: ["Ace", "Bolt"] }, dateLabel: "6 Dec 2026" });
 ok(html.includes("Kingsley Pike &lt;b&gt;") && html.includes("Website check · 6 Dec 2026"), "name escaped; header date");
-ok(html.includes("sc-bar--high") && html.includes("High risk") && html.includes("We found 5 problems on your website that hackers look for"), "high bar with count");
+ok(html.includes("sc-bar--high") && html.includes("High risk") && html.includes("We found 5 problems on your website"), "high bar with count");
 ok(html.indexOf("What we found") < html.indexOf("Why it matters") && html.indexOf("Why it matters") < html.indexOf("How we fix it") && html.indexOf("How we fix it") < html.indexOf("Free 10-minute call"), "order: found, stats, fix, call");
 ok(html.includes("What we found on kingsleypike.co.uk"), "domain shown");
 ok(html.includes("Free 10-minute call") && html.includes("https://wa.me/447943262742"), "dark theme, call, WhatsApp link");
-ok(!/urgent/i.test(html), "never the word urgent");
+ok(!/urgent/i.test(html) && !/hackers look for/.test(html), "never urgent; bar has no hackers line");
+ok(!/https|plugin|version|WordPress \d/i.test(html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/href="[^"]*"/g, "").replace(/<title>[\s\S]*?<\/title>/, "").replace(/\+44 \d+ \d+/, "")), "no HTTPS / plugin / version numbers on the page");
+ok(html.includes("Who AI recommends instead of you") && html.includes("Not Kingsley Pike &lt;b&gt;") && /<span class="sc-n">1<\/span>/.test(html) && html.includes("9 in 10") && html.includes("WordPress security holes are in add-ons"), "AI block, numbered, Not {business}; new stat");
 ok(["Get found on AI", "Much harder to hack", "Stays online", "We look after it"].every((t) => html.includes(t)), "four rows");
 ok(html.includes("Nearly 1 in 2") && html.includes("9 in 10") && html.includes("Based on a public check of your website only."), "stats and footer");
 ok(SITE_CHECK_BANNED.every((re) => !re.test(html)), "no banned words on the page");
-const med = renderSiteCheckHtml({ businessName: "X", town: "", domain: "", lines: [{ level: "medium", text: "t" }], aiLine: null });
+const med = renderSiteCheckHtml({ businessName: "X", town: "", domain: "", lines: [{ level: "medium", text: "t" }], ai: null });
 ok(med.includes("Needs attention") && med.includes("We found 1 problem on your website") && !med.includes("High risk"), "medium bar, singular");
-const noAi = renderSiteCheckHtml({ businessName: "X", town: "", domain: "", lines: [], aiLine: null });
+const noAi = renderSiteCheckHtml({ businessName: "X", town: "", domain: "", lines: [], ai: null });
 ok(!noAi.includes('data-testid="sc-ai"') && !noAi.includes("What we found") && !noAi.includes('data-testid="sc-bar"'), "no AI line, no findings = no section and no bar");
 
 /* new-lead check queue */

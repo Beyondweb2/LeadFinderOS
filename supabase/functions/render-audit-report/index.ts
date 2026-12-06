@@ -40,7 +40,7 @@ import { reportContentIssues } from "../../../src/lib/contentTrust.ts";
 import { issueLine, websiteCheckFor } from "../../../src/lib/websiteCheck.ts";
 import { readabilityFromCheck, type AiReadability } from "../../../src/lib/aiReadability.ts";
 import { LFOS_BRAND_PARAM, LFOS_BRAND_VALUE, lfosReportUrl, reportStyleOf, type ReportStyle } from "../../../src/lib/reportBrand.ts";
-import { domainOf, renderSiteCheckHtml, siteCheckAiLine, siteCheckLines, splitCheckSlug, tradeCorroborated, tradePhrase } from "../../../src/lib/siteCheckReport.ts";
+import { domainOf, renderSiteCheckHtml, siteCheckAiBlock, siteCheckLines, splitCheckSlug, tradeCorroborated, tradePhrase } from "../../../src/lib/siteCheckReport.ts";
 import { renderLeadfinderMeasuring, renderLeadfinderReport, renderLeadfinderUnavailable } from "../../../src/lib/leadfinderReport.ts";
 
 /** The stored crawl shape this function reads, from either the run's results or the lead-level row.
@@ -343,7 +343,7 @@ Deno.serve(async (req) => {
     const ownWebsite = auditWebsite || leadWebsite;
     /* The website check page. Findings come ONLY from the lead's stored site risk (high / medium); the AI line only from a model the caller passes. */
     let openCounted = false;
-    const renderCheck = async (aiLine: string | null): Promise<Response> => {
+    const renderCheck = async (ai: import("../../../src/lib/siteCheckReport.ts").SiteCheckAi | null): Promise<Response> => {
       if (lfos || amountPaid > 0 || leadProspectOnly || !leadId) return no("This report link is no longer valid.");
       const { data: sr } = await service.from("lead_crawl_checks").select("site_risk, site_risk_findings, site_risk_at").eq("lead_id", leadId).maybeSingle();
       const stored = (sr as { site_risk_findings?: unknown } | null)?.site_risk_findings as never ?? null;
@@ -351,7 +351,7 @@ Deno.serve(async (req) => {
       const checkedIso = checkedAt || new Date().toISOString();
       const lines = siteCheckLines(stored, checkedIso);
       const problemCount = siteCheckLines(stored, checkedIso, 99).length;
-      if (!lines.length && !aiLine) return no("There is no website check to show for this business.");
+      if (!lines.length && !ai) return no("There is no website check to show for this business.");
       if (!openCounted && url.searchParams.get("preview") !== "1") {
         await recordAuditOpen(service, audit.id, req.headers.get("user-agent") ?? "");
         await logReportView(service, audit.id, req.headers.get("user-agent") ?? "");
@@ -359,7 +359,7 @@ Deno.serve(async (req) => {
       const d = checkedAt ? new Date(checkedAt) : new Date();
       return htmlResponse(renderSiteCheckHtml({
         businessName: audit.business_name ?? "", town: String(audit.location_text ?? "").trim(), domain: domainOf(ownWebsite),
-        lines, problemCount, aiLine, dateLabel: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+        lines, problemCount, ai, dateLabel: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
       }), 200);
     };
     /* No lead (a wizard audit): the operator answered the website question themselves, so the
@@ -696,7 +696,7 @@ Deno.serve(async (req) => {
           const aiWhat = tradePhrase(String(trade));
           /* The trade is the SEARCH the lead was found with, not its own word: say it only when the name or site backs it up. */
           const trusted = tradeCorroborated(String(trade), String(bizName), domainOf(ownWebsite));
-          return await renderCheck(trusted ? siteCheckAiLine(model, aiWhat, aiTown) : null);
+          return await renderCheck(trusted ? siteCheckAiBlock(model, aiWhat, aiTown) : null);
         }
         if (lfos) {
           model.signupUrl = null;
