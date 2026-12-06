@@ -67,7 +67,8 @@ ok(r.findings[0].id === 'slow' && r.findings[0].level === 'medium' && r.findings
 r = assessSiteRisk(input({ ms: 3000 }));
 ok(r.findings[0].level === 'low' && r.level === 'low', '3 s is a low note only');
 r = assessSiteRisk(input({ headers: {} }));
-ok(r.findings.length === 1 && r.findings[0].id === 'headers' && r.findings[0].level === 'medium' && r.findings[0].evidence.includes('HSTS'), 'all headers missing is said once, with the names');
+ok(r.findings.length === 1 && r.findings[0].id === 'headers' && r.findings[0].level === 'low' && r.level === 'low' && r.findings[0].evidence.includes('HSTS'), 'all headers missing is said once, with the names, and is only ever low');
+ok(readPlugins('<link href="/wp-content/plugins/wp-job-manager/a.css?ver=1">').length === 0, 'a bare ver=1 cache-buster is not a plugin version');
 ok(assessSiteRisk(input({ headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'x' } })).findings.length === 1, 'two or fewer missing... 3 missing is said');
 ok(assessSiteRisk(input({ headers: { ...ALL_HEADERS, 'content-security-policy': '', 'referrer-policy': '' } })).findings.length === 0, 'two missing is not said');
 ok(missingSecurityHeaders({ 'content-security-policy': "frame-ancestors 'none'" }, true).includes('x-frame-options') === false, 'a CSP frame-ancestors rule covers clickjacking');

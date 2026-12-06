@@ -116,7 +116,7 @@ export function readWordPress(html: string): { version: string | null; source: '
 /** Plugin slugs + the version their own files carry (`?ver=`). A version is only taken from the plugin's own folder. */
 export function readPlugins(html: string): { slug: string; version: string }[] {
   const out = new Map<string, string>();
-  const re = /\/wp-content\/plugins\/([a-z0-9][a-z0-9_-]*)\/[^"'\s>]*?\?[^"'\s>]*?ver=([0-9][0-9.]*)/gi;
+  const re = /\/wp-content\/plugins\/([a-z0-9][a-z0-9_-]*)\/[^"'\s>]*?\?[^"'\s>]*?ver=([0-9]+\.[0-9][0-9.]*)/gi;
   const text = decode(html || '');
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
@@ -215,7 +215,7 @@ export function assessSiteRisk(i: SiteRiskInput): SiteRisk {
     if (missing.length >= SITE_RISK_HEADERS_SAID_AT) {
       const names = missing.map((n) => SECURITY_HEADER_WORDS[n] ?? n);
       findings.push({
-        id: 'headers', kind: 'headers', level: missing.length >= 4 ? 'medium' : 'low',
+        id: 'headers', kind: 'headers', level: 'low', // missing headers are common and never decide the pill on their own
         text: `The site does not send ${missing.length} of the basic security headers browsers look for.`,
         evidence: `Missing from the homepage response: ${names.join(', ')}.`,
       });
