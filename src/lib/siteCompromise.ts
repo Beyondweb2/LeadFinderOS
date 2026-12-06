@@ -124,6 +124,9 @@ export function findHiddenSpam(html: string, siteHost = ''): CompromiseFinding[]
   return out;
 }
 
+/** Hosts a normal site loads scripts from. */
+const KNOWN_SCRIPT_HOSTS = /(?:^|\.)(?:google-analytics\.com|googleapis\.com|googletagmanager\.com|gstatic\.com|trust-provider\.com|trustlogo\.com|facebook\.net|facebook\.com|twitter\.com|jquery\.com|cloudflare\.com|bootstrapcdn\.com)$/i;
+
 /** Scripts and tags that send a visitor to another site in a way a normal business site does not. */
 export function findRedirectScripts(html: string, siteHost: string): CompromiseFinding[] {
   const out: CompromiseFinding[] = [];
@@ -142,15 +145,29 @@ export function findRedirectScripts(html: string, siteHost: string): CompromiseF
   for (const body of scripts) {
     if (body.length > 60_000) continue;
     const assignsLocation = /(?:window\.|document\.|top\.|self\.)?location(?:\.href)?\s*=\s*|location\.(?:replace|assign)\s*\(/i.test(body);
-    /* Obfuscated: the target is built from base64 / char codes / unescape and then used as a location or written as a script. */
-    const obfuscated = /(?:atob\s*\(|String\.fromCharCode|unescape\s*\(\s*["']%|eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k)/i.test(body);
-    if (assignsLocation && /atob\s*\(|String\.fromCharCode|unescape\s*\(/i.test(body)) {
+    /* Obfuscated: the target is built from base64 / char codes / a long run of %xx escapes and then used as a location or written as a script.
+       ⛔ NOT the old protocol-switch idiom document.write(unescape("%3Cscript src='"+host+"google-analytics.com/ga.js'…")) (Google Analytics, jQuery,
+       trust logos, iframe wrappers: 9 of 9 UK "redirect" flags on 2026-12-06 were these), and NOT an email-address scrambler (mailto / __eae_decode). */
+    const emailScrambler = /mailto:|__eae_|eae_decode|email-decode/i.test(body);
+    const longEscapes = /unescape\s*\(\s*["'](?:%[0-9a-f]{2}){40,}/i.test(body);
+    const obfuscated = /(?:atob\s*\(|String\.fromCharCode|eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k)/i.test(body) || longEscapes;
+    if (assignsLocation && !emailScrambler && (obfuscated || /unescape\s*\(/i.test(body))) {
       out.push({ id: 'redirect-obfuscated', kind: 'redirect_script', text: 'The homepage contains a script that hides where it sends visitors (the address is encoded before the redirect).', evidence: snippet(body, 240) });
       break;
     }
-    if (obfuscated && /document\.write\s*\(\s*(?:unescape|atob)/i.test(body)) {
+    if (obfuscated && !emailScrambler && /document\.write\s*\(\s*(?:unescape|atob)/i.test(body)) {
       out.push({ id: 'redirect-written-script', kind: 'redirect_script', text: 'The homepage contains a script that writes another encoded script into the page.', evidence: snippet(body, 240) });
       break;
+    }
+    /* A script written from a plain encoded string whose src is a LITERAL address on another, unknown site. */
+    const lit = /document\.write\s*\(\s*unescape\s*\(\s*["']([^"']+)["']/i.exec(body);
+    if (lit && !emailScrambler) {
+      let dec = lit[1]; try { dec = decodeURIComponent(lit[1]); } catch { /* keep raw */ }
+      const sm = /<(?:script|iframe)[^>]+src\s*=\s*['"]?(?:https?:)?\/\/([^'"\/>\s]+)/i.exec(dec);
+      if (sm && foreign(`https://${sm[1]}/`) && !KNOWN_SCRIPT_HOSTS.test(sm[1])) {
+        out.push({ id: 'redirect-written-script', kind: 'redirect_script', text: 'The homepage contains a script that writes another encoded script into the page.', evidence: snippet(body, 240) });
+        break;
+      }
     }
     const plainTarget = /(?:window\.|document\.|top\.|self\.)?location(?:\.href)?\s*=\s*["'](https?:\/\/[^"']+)["']|location\.(?:replace|assign)\s*\(\s*["'](https?:\/\/[^"']+)["']/i.exec(body);
     const target = plainTarget?.[1] ?? plainTarget?.[2];

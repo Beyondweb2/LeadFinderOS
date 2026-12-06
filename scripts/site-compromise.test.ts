@@ -51,6 +51,16 @@ ok(findRedirectScripts('<meta http-equiv="refresh" content="0;url=https://www.sm
 ok(findRedirectScripts('<script>if (navigator.language==="fr") { window.location = "https://smith.fr/"; }</script>', 'smithplumbing.co.uk').length === 0, 'a language redirect inside an if is not');
 ok(findRedirectScripts('<script>window.location = "/new-page";</script>', 'smithplumbing.co.uk').length === 0, 'a redirect inside the site is not');
 ok(findRedirectScripts('<script>function go(){ window.location = "https://booking.example/"; }</script>', 'smithplumbing.co.uk').length === 0, 'a redirect inside a function (a button) is not');
+/* ⛔ 2026-12-06: the 9 UK "redirect" flags were all ordinary old scripts. None may flag. */
+const BENIGN_SCRIPTS = [
+  String.raw`<script>var gaJsHost = (("https:" == document.location.protocol) ? "https://ssl." : "http://www."); document.write(unescape("%3Cscript src='" + gaJsHost + "google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E"));</script>`,
+  String.raw`<script>var jqJsHost = (("https:" == document.location.protocol) ? "https://" : "http://"); document.write(unescape("%3Cscript src='" + jqJsHost + "ajax.googleapis.com/ajax/libs/jquery/1.11.0/jquery.min.js' type='text/javascript'%3E%3C/script%3E"));</script>`,
+  String.raw`<script>//<![CDATA[ var tlJsHost = ((window.location.protocol == "https:") ? "https://secure.trust-provider.com/" : "http://www.trustlogo.com/"); document.write(unescape("%3Cscript src='" + tlJsHost + "trustlogo/javascript/trustlogo.js' type='text/javascript'%3E%3C/script%3E")); //]]></script>`,
+  String.raw`<script>document.write(unescape("%3Ciframe id=\"fb_iframe\" src=\"JH_Roofing.php\" + window.location.search + \" width=\"100%\" height=\"1042\"%3E%3C/iframe%3E"));</script>`,
+  String.raw`<script>var __eae_open = function (str) { document.location.href = __eae_decode(str); }; var __eae_decode = function (str) { return str.replace(/[a-zA-Z]/g, function(c) { return String.fromCharCode((c <= "Z" ? 90 : 122) >= (c = c.charCodeAt(0) + 1) ? c : c - 26); }); };</script>`,
+];
+for (const b of BENIGN_SCRIPTS) ok(findRedirectScripts(b, 'smithplumbing.co.uk').length === 0, 'a normal old script is not a redirect: ' + b.slice(0, 50));
+ok(findRedirectScripts('<script>document.write(unescape("' + '%61'.repeat(60) + '"));var u=atob("x");</script>', 'a.co.uk').length === 1, 'a long run of encoded characters written as a script is still flagged');
 ok(baseDomain('www.smithplumbing.co.uk') === 'smithplumbing.co.uk' && baseDomain('shop.example.com') === 'example.com', 'base domain');
 
 console.log('Google warning');
