@@ -23,6 +23,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAgencyChecks } from '@/hooks/useAgencyChecks';
 import { SiteManagementCell } from './SiteManagementCell';
+import { CompanyTypeCell } from './CompanyTypeCell';
+import { useCompaniesHouseChecks, CH_UNAVAILABLE_WORDS } from '@/hooks/useCompaniesHouseChecks';
+import { companyTypeOf, isCompanyTypeTarget, passesCompanyTypeFilter } from '@/lib/companyType';
 import { agencyCheckDomain, ALL_SITE_FILTERS, isHighConfidenceAgency, passesSiteFilter, siteStateOf, SITE_FILTERS, type SiteFilter } from '@/lib/agencyCheck';
 import {
   Tooltip, TooltipContent, TooltipTrigger,
@@ -210,8 +213,10 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
   const toggleSiteFilter = useCallback((f: SiteFilter, on: boolean) => {
     setSiteFilters((prev) => ALL_SITE_FILTERS.filter((v) => (v === f ? on : prev.includes(v))));
   }, []);
-  /* ⛔ NO BUSINESS AGE (2026-10-09, Paul): the Business age column, its filter, its sort boost and its Companies House lookups are
-     gone from Find Leads. Nothing here calls Companies House any more; the stored data and the companies-house-check function are untouched. */
+  /* ⛔ NO BUSINESS AGE (2026-10-09, Paul): the Business age column, its filter and its sort boost stay gone from Find Leads.
+     COMPANY TYPE (2026-12-06, Paul) is a different, smaller thing: Ltd / LLP / Not found for each UK result, from the stored Companies
+     House check (cached per place id; a stored answer is never looked up again) — and an "Ltd / LLP only" filter that only narrows the view. */
+  const [ltdLlpOnly, setLtdLlpOnly] = useState(false);
   /* OPPORTUNITY SCORE (2026-11-16, opportunityScore.ts, docs/OPPORTUNITY_SCORE.md): a result already in the CRM is scored from its
      stored website check + audit; a new result has neither, so it reads "Incomplete" (a no-website result still shows its
      critical issue). View only: team only, nothing is added or skipped by it. */
@@ -234,7 +239,11 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
     }
     return m;
   }, [leads, oppLeadIdOf, ownership, oppCrawls, oppAudits]);
-  const clearFilters = useCallback(() => { setStatusFilters(ALL_STATUSES); setSocialFilters([]); setSiteFilters(ALL_SITE_FILTERS); setOppGroup('all'); setOppCriticalOnly(false); }, [ALL_STATUSES]);
+  const clearFilters = useCallback(() => { setStatusFilters(ALL_STATUSES); setSocialFilters([]); setSiteFilters(ALL_SITE_FILTERS); setOppGroup('all'); setOppCriticalOnly(false); setLtdLlpOnly(false); }, [ALL_STATUSES]);
+  const chItems = useMemo(() => leads.map((l) => ({ id: l.id, name: l.name, address: l.address ?? null, isTarget: isCompanyTypeTarget(l) })), [leads]);
+  const ch = useCompaniesHouseChecks(chItems);
+  const chWhy = ch.stoppedBecause ? CH_UNAVAILABLE_WORDS[ch.stoppedBecause] : null;
+  const typeOf = useCallback((l: Lead) => companyTypeOf(isCompanyTypeTarget(l), ch.rowFor(l.id), ch.isChecking(l.id)), [ch]);
   const hasOwnSite = useCallback((l: Lead) => l.websiteStatus === 'HAS_OWN_WEBSITE' && !!agencyCheckDomain(l.websiteUrl), []);
   const agencyItems = useMemo(() => leads.map((l) => ({ websiteUrl: l.websiteUrl, hasOwnWebsite: hasOwnSite(l) })), [leads, hasOwnSite]);
   const agency = useAgencyChecks(agencyItems, agencyAuto);
@@ -270,6 +279,7 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
         if (!kind || !socialFilters.includes(kind)) return false;
       }
       if (!passesSiteFilter(siteFilters, siteStateOf(hasOwnSite(lead), agency.rowFor(lead.websiteUrl)))) return false;
+      if (!passesCompanyTypeFilter(ltdLlpOnly, typeOf(lead))) return false;
       const opp = oppById.get(lead.id);
       if (oppGroup !== 'all' && (!opp || oppGroupOf(opp) !== oppGroup)) return false;
       if (oppCriticalOnly && opp?.critical !== true) return false;
@@ -292,7 +302,7 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
     const last = shown.filter((l) => highAgency(l));
     const rest = shown.filter((l) => !highAgency(l));
     return byCall([...rest, ...last]);
-  }, [baseLeads, statusFilters, socialFilters, siteFilters, agency, hasOwnSite, highAgency, isNotMatch, oppById, oppGroup, oppCriticalOnly, oppSort, callById]);
+  }, [baseLeads, statusFilters, socialFilters, siteFilters, agency, hasOwnSite, highAgency, isNotMatch, oppById, oppGroup, oppCriticalOnly, oppSort, callById, ltdLlpOnly, typeOf]);
 
   useEffect(() => { onShownChange?.(filteredLeads); }, [filteredLeads, onShownChange]);
   const visible = visibleResults(baseLeads.length, filteredLeads.length);
@@ -574,6 +584,11 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
           <DropdownMenuCheckboxItem key={g} checked={oppGroup === g} onCheckedChange={() => setOppGroup((cur) => (cur === g ? 'all' : g))} onSelect={(e) => e.preventDefault()} className="py-1 text-sm" data-testid={`opp-filter-${g}`}>{OPP_GROUP_LABELS[g]}</DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
+        <DropdownMenuLabel className="px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Company type</DropdownMenuLabel>
+        <DropdownMenuCheckboxItem checked={ltdLlpOnly} onCheckedChange={(on) => setLtdLlpOnly(!!on)} onSelect={(e) => e.preventDefault()} className="py-1 text-sm" data-testid="company-type-filter">
+          <span className="flex flex-col"><span>Ltd / LLP only</span><span className="text-[11px] text-muted-foreground">Companies House match; others hidden from the view</span></span>
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
         <DropdownMenuLabel className="px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Website · site management</DropdownMenuLabel>
         <DropdownMenuCheckboxItem checked={agencyAuto} onCheckedChange={(on) => setAgencyAuto(!!on)} onSelect={(e) => e.preventDefault()} className="py-1 text-sm" data-testid="agency-auto-check">
           <span className="flex flex-col"><span>Check sites for agencies automatically</span><span className="text-[11px] text-muted-foreground">{agencyAuto ? 'On: each new site is checked' : 'Off: only sites checked before show'}</span></span>
@@ -583,7 +598,7 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
-  ), [statusFilters, toggleFilter, statusFilterOptions, socialFilters, toggleSocialFilter, siteFilters, toggleSiteFilter, oppSort, oppCriticalOnly, oppGroup, agencyAuto]);
+  ), [statusFilters, toggleFilter, statusFilterOptions, socialFilters, toggleSocialFilter, siteFilters, toggleSiteFilter, oppSort, oppCriticalOnly, oppGroup, agencyAuto, ltdLlpOnly]);
 
   // Bulk action buttons (shared by the mobile + desktop headers), mirroring the
   // Outreach pattern: appear with a selection; "Add all shown" when none selected.
@@ -817,6 +832,7 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <WebsiteStatusToggle lead={lead} onSet={onSetWebsiteStatus} compact />
                     {hasOwnSite(lead) && <SiteManagementCell row={agency.rowFor(lead.websiteUrl)} checking={agency.isChecking(lead.websiteUrl)} hasWebsite compact />}
+                    {isCompanyTypeTarget(lead) && <CompanyTypeCell isTarget row={ch.rowFor(lead.id)} checking={ch.isChecking(lead.id)} unavailableWhy={chWhy} compact />}
                   </div>
                   {onEnrichPatch && (
                     <div className="mt-1.5">
@@ -937,17 +953,18 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
                     />
                   </TableHead>
                 )}
-                <TableHead className="w-[27%] pl-2">Business Name</TableHead>
-                <TableHead className="w-[16%]">Website Status</TableHead>
-                <TableHead className="w-[17%]" title="Who runs their website — a machine check of the site">Site management</TableHead>
-                <TableHead className="w-[20%]">More Details</TableHead>
-                <TableHead className="w-[20%]" data-walkthrough="actions-column-header">Actions</TableHead>
+                <TableHead className="w-[23%] pl-2">Business Name</TableHead>
+                <TableHead className="w-[14%]">Website Status</TableHead>
+                <TableHead className="w-[15%]" title="Who runs their website — a machine check of the site">Site management</TableHead>
+                <TableHead className="w-[10%]" title="Ltd, LLP or Not found — a Companies House match, not confirmed">Company type</TableHead>
+                <TableHead className="w-[19%]">More Details</TableHead>
+                <TableHead className="w-[19%]" data-walkthrough="actions-column-header">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {paginatedLeads.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={bulkAllowed ? 6 : 5} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={bulkAllowed ? 7 : 6} className="h-24 text-center text-muted-foreground">
                     {emptyRows}
                   </TableCell>
                 </TableRow>
@@ -994,6 +1011,9 @@ export function LeadsTable({ leads, onShownChange, onExport, onAddToOutreach, is
                   </TableCell>
                   <TableCell>
                     <SiteManagementCell row={agency.rowFor(lead.websiteUrl)} checking={agency.isChecking(lead.websiteUrl)} hasWebsite={hasOwnSite(lead)} />
+                  </TableCell>
+                  <TableCell>
+                    <CompanyTypeCell isTarget={isCompanyTypeTarget(lead)} row={ch.rowFor(lead.id)} checking={ch.isChecking(lead.id)} unavailableWhy={chWhy} />
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1.5">

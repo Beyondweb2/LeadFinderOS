@@ -247,3 +247,4 @@
 - `docs/rep-limits-own-actions.md` — 2026-11-19: what counted against Valentin; only a rep's own successful actions count; failed work refunded; per-lead limit = own clicks; lookups paced.
 - `docs/fast-bulk-add.md` — 2026-11-20: Find Leads add fast again: place_details guard 400/min, pacer 360, search fills phone_cache (no paid lookup), countdown.
 - `docs/natural-question-wording.md` — 2026-11-20: new UK questions drop "UK" (asks already run from gb); the 10-question test (Boston went to Massachusetts without it); local names for risky towns; the abroad-answer flag; which client baselines still carry "UK".
+- `docs/company-type.md` — Company type (2026-12-06, branch `feat/company-type`, not merged): Ltd / LLP / Not found column and "Ltd / LLP only" filter in Find Leads, a Company row in the lead panel; reuses the Companies House cache, no migration

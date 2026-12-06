@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-06-company-type', date: '2026-12-06', title: 'Company type in Find Leads: Ltd, LLP or Not found, and an Ltd / LLP only filter', audience: 'admin',
+    body: 'Find Leads now shows a Company type column from Companies House (Ltd, LLP, PLC, Other company, Possible match or Not found), and the lead panel has a Company row. The Filter menu has an Ltd / LLP only switch. It is a machine match, not a confirmed fact, and Not found does not mean unregistered. Answers are remembered, so a business is never looked up twice.',
+    report: {
+      added: ['Company type column and Ltd / LLP only filter in Find Leads.', 'Company row in the lead panel.'],
+      changed: [],
+      removed: [],
+      effect: 'You can spot limited companies and LLPs at a glance and narrow a search to them.'
+    } },
   { id: '2026-12-06-site-check-every-add', date: '2026-12-06', title: 'Every new lead gets its site check, and a Check site risk button for selected leads', audience: 'admin',
     body: 'Leads added from Find Leads and Coverage in one go, and leads from a file import, were never checked for site risk until someone audited them. They are now queued automatically, a few at a time. In Outreach, tick leads and press Check site risk to check them on demand.',
     report: {
