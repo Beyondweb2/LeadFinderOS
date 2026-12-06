@@ -3107,7 +3107,8 @@ export function OutreachTable({
                       Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-56">
+                  {/* Fits the screen (2026-12-06): never taller than the room Radix measures, and scrolls inside, so Site risk is always reachable. */}
+                  <DropdownMenuContent align="start" collisionPadding={8} className="w-56 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
                     <DropdownMenuLabel>Has contact detail</DropdownMenuLabel>
                     <DropdownMenuCheckboxItem checked={hasEmail} onCheckedChange={toggle(setHasEmail)} onSelect={(e) => e.preventDefault()}>
                       <Mail className="h-3.5 w-3.5 mr-2" /> Email

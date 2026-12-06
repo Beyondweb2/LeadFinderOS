@@ -75,6 +75,15 @@ export const TRADES: Trade[] = [
     "english language school", "english language schools", "english school", "english schools",
     "english language centre", "english language centres",
   ] },
+  /* Added 2026-12-06 (Paul). Solicitors, and private clinics (dental, physio, aesthetics) as ONE trade: the same buyer
+     (a small private practice) and one Coverage row per town. "clinic" alone is NOT an alias (vets, GP surgeries, hair
+     clinics); "dentist" / "physio" are, because Paul groups them here. Searched as its label. */
+  { slug: "solicitor", label: "Solicitors", aliases: ["solicitor", "solicitors", "law firm", "law firms"] },
+  { slug: "private-clinic", label: "Private clinics", aliases: [
+    "private clinic", "private clinics", "private dental clinic", "private dental clinics", "dental clinic", "dental clinics",
+    "dentist", "dentists", "dental practice", "dental practices", "physio", "physios", "physiotherapist", "physiotherapists",
+    "physiotherapy clinic", "physiotherapy clinics", "aesthetics clinic", "aesthetics clinics", "aesthetic clinic", "aesthetic clinics",
+  ] },
 ];
 
 /** Normalise the way market-view's own `norm()` does, so the two agree about what a trade string is.
