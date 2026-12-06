@@ -59,8 +59,9 @@ export async function latestVersionsFor(html: string): Promise<SiteRiskLatest | 
    ⛔ OFF until the edge secret GOOGLE_WEB_RISK_API_KEY exists (Paul's to create) — without it this returns null = "not run", and nothing is said.
    Cost: Web Risk Lookup (uris.search) is free up to 100,000 calls a month, then $0.50 per 1,000 (cloud.google.com/web-risk/pricing).
    One call per site check, cached 12 h per host, hard cap WEB_RISK_MAX_PER_INVOCATION per function run. The key goes in a header, never a URL. */
-const WEB_RISK_MAX_PER_INVOCATION = 60;
+const WEB_RISK_MAX_PER_INVOCATION = 120; // per minute
 let webRiskCalls = 0;
+let webRiskWindowAt = 0;
 const webRiskCache = new Map<string, { at: number; v: WebRiskVerdict | null }>();
 export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | null> {
   const key = Deno.env.get("GOOGLE_WEB_RISK_API_KEY");
@@ -69,6 +70,8 @@ export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | n
   try { host = new URL(siteUrl).hostname.toLowerCase(); } catch { return null; }
   const hit = webRiskCache.get(host);
   if (hit && Date.now() - hit.at < 12 * 60 * 60 * 1000) return hit.v;
+  /* A per-minute cap (not per isolate lifetime: a warm function serves many runs). */
+  if (Date.now() - webRiskWindowAt > 60_000) { webRiskWindowAt = Date.now(); webRiskCalls = 0; }
   if (webRiskCalls >= WEB_RISK_MAX_PER_INVOCATION) return null;
   webRiskCalls++;
   const c = new AbortController();

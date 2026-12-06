@@ -5,7 +5,7 @@
    Never a guess: when we could not tell (a site that blocked our check, no current-version data) the finding is simply absent.
    Pure — no network. The edge function fetches; this judges. Shared by crawl-check, the deep job and the backfill. */
 
-import { compromiseFindings, type WebRiskVerdict } from './siteCompromise.ts';
+import { compromiseFindings, googleWarningFinding, type WebRiskVerdict } from './siteCompromise.ts';
 
 export const SITE_RISK_VERSION = 1;
 
@@ -284,6 +284,20 @@ export interface StoredSiteRisk {
   site_risk_at?: string | null;
 }
 export interface SiteRiskStoredFindings { version: number; findings: SiteRiskFinding[]; wordpress: SiteRiskWordPress | null; checks?: SiteRiskChecks }
+
+/** Google-only pass: add (or clear) Google's verdict on a stored risk without re-reading the site. Everything else stays exactly as stored.
+ *  Returns the columns to write, or null when there is nothing to do (no lookup answer, or nothing stored). */
+export function withWebRisk(stored: SiteRiskStoredFindings | null | undefined, host: string, verdict: WebRiskVerdict | null, checkedAt: string): Record<string, unknown> | null {
+  if (!stored || !verdict) return null;
+  const rest = (stored.findings ?? []).filter((f) => f.id !== 'google-warning');
+  const g = googleWarningFinding(host, verdict, checkedAt);
+  const findings: SiteRiskFinding[] = g ? [{ ...g, level: 'high' }, ...rest] : rest;
+  const state: SiteRiskChecks['webRisk'] = verdict.threats.length ? 'flagged' : 'clear';
+  return {
+    site_risk: worstLevel(findings),
+    site_risk_findings: { ...stored, findings, checks: { ...(stored.checks ?? {}), webRisk: state } },
+  };
+}
 
 export function siteRiskColumns(r: SiteRisk | null): Record<string, unknown> {
   return r

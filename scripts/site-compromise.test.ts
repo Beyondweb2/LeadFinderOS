@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { baseDomain, findHiddenSpam, findRedirectScripts, googleWarningFinding } from '../src/lib/siteCompromise.ts';
-import { assessSiteRisk, siteRiskColumns, type SiteRiskInput } from '../src/lib/siteRisk.ts';
+import { assessSiteRisk, siteRiskColumns, withWebRisk, type SiteRiskInput } from '../src/lib/siteRisk.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -71,6 +71,20 @@ r = assessSiteRisk(base(SPAM_HTML, { blocked: true, status: 403 }));
 ok(r.findings.length === 0, 'a page that blocked OUR check is not scanned for spam');
 ok(!/hack|compromis|infect/i.test(JSON.stringify(assessSiteRisk(base(SPAM_HTML, { webRisk: { threats: ['MALWARE'] } })).findings.map((x) => x.text))), 'no finding text says hacked / compromised / infected');
 ok((siteRiskColumns(r).site_risk_findings as { checks: unknown }).checks !== undefined, 'the stored findings carry which checks ran');
+
+console.log('Google-only pass');
+const before = assessSiteRisk(base(SPAM_HTML)); // checked without Google: not_run
+const stored = (siteRiskColumns(before) as { site_risk_findings: never }).site_risk_findings;
+const flagged = withWebRisk(stored, 'smithplumbing.co.uk', { threats: ['MALWARE'] }, '2026-12-07T10:00:00Z') as { site_risk: string; site_risk_findings: { findings: { id: string; level: string }[]; checks: { webRisk: string }; wordpress: unknown } };
+ok(flagged.site_risk === 'high' && flagged.site_risk_findings.findings[0].id === 'google-warning' && flagged.site_risk_findings.checks.webRisk === 'flagged' && flagged.site_risk_findings.findings.length === before.findings.length + 1, 'a Google warning is added in front of what was stored; nothing else changes');
+const lowStored = (siteRiskColumns(assessSiteRisk(base('<html><body>ok</body></html>'))) as { site_risk_findings: never }).site_risk_findings;
+const clear = withWebRisk(lowStored, 'a.co.uk', { threats: [] }, '2026-12-07T10:00:00Z') as { site_risk: string; site_risk_findings: { checks: { webRisk: string } } };
+ok(clear.site_risk === 'low' && clear.site_risk_findings.checks.webRisk === 'clear', 'a clear answer is recorded and the level is unchanged');
+ok(withWebRisk(lowStored, 'a.co.uk', null, '2026-12-07T10:00:00Z') === null && withWebRisk(null, 'a.co.uk', { threats: [] }, 'x') === null, 'no answer from Google (or nothing stored) = nothing is written');
+const again = withWebRisk(flagged.site_risk_findings as never, 'smithplumbing.co.uk', { threats: [] }, '2026-12-08T10:00:00Z') as { site_risk_findings: { findings: { id: string }[] } };
+ok(!again.site_risk_findings.findings.some((f) => f.id === 'google-warning'), 'a later clear answer removes an old Google warning (never a stale one)');
+const bf = read('supabase/functions/site-risk-backfill/index.ts');
+ok(bf.includes('google_only') && bf.includes('lookupWebRisk') && bf.indexOf('body.google_only === true') > 0 && bf.indexOf('body.google_only === true') < bf.indexOf('readHome(homeUrl)'), 'the backfill has a Google-only mode that returns before any site fetch');
 
 console.log('wiring (passive)');
 const fetchSrc = read('supabase/functions/_shared/site-risk-fetch.ts');
