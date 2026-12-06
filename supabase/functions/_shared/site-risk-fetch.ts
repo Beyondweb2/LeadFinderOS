@@ -87,7 +87,7 @@ export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | n
     webRiskLastStatus = res.status;
     if (!res.ok) {
       /* Google's error text names the cause (API not enabled, key restricted, quota) and never contains the key. */
-      webRiskLastError = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
+      webRiskLastError = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 1200);
       return null;
     }
     const j = await res.json() as { threat?: { threatTypes?: string[] } };
