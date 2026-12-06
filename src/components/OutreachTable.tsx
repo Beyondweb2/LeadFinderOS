@@ -103,6 +103,8 @@ import { classifyLineType } from '@/lib/lineType';
 import { templateDestinationRefusal } from '@/lib/whatsAppDestination';
 import { toWhatsAppDigits } from '@/lib/waNumber';
 import { phoneLabelOf } from '@/lib/findLeadsBulkAdd';
+import { pickSiteCheckTargets, runBulkSiteChecks } from '@/lib/bulkSiteCheck';
+import { invokeEdge } from '@/lib/edgeInvoke';
 import { coldWhatsAppVerdict, statusWhenWhatsAppUnavailable, COLD_NOT_ELIGIBLE_LABEL, marksNoMobile, type ColdNotEligibleReason } from '@/lib/coldWhatsAppEligibility';
 import { useCountrySettings } from '@/hooks/useCountrySettings';
 import { callableVerdict, inCallQueue, sortByCallable, type CallableVerdict } from '@/lib/callRules';
@@ -1151,6 +1153,30 @@ export function OutreachTable({
   /* Free bulk Find socials (admin, 2026-09-30): the selected leads, at most SOCIAL_BULK_MAX, a few at a
      time; it always ends with one toast saying what it found. */
   const [socialBulk, setSocialBulk] = useState<string | null>(null);
+  /* Bulk "Check site risk" (2026-12-06): one quick website check per selected lead that has a website, 2 at a time with a gap, a heavy
+     page retried once after a pause (src/lib/bulkSiteCheck.ts). Reads and stores only; nothing is sent to anyone. */
+  const [siteBulk, setSiteBulk] = useState<string | null>(null);
+  const handleBulkSiteRisk = async () => {
+    if (needsFullList()) return;
+    if (siteBulk) return;
+    const picked = pickSiteCheckTargets(leads.filter((l) => selectedIds.has(l.id) && !isDemoLead(l.id)).map((l) => ({ id: l.id, website: l.website })));
+    if (!picked.ids.length) {
+      toast({ title: 'Nothing to check', description: picked.noWebsite ? `None of the ${picked.noWebsite} selected leads has a website.` : 'Select leads with a website first.' });
+      return;
+    }
+    setSiteBulk(`0/${picked.ids.length}`);
+    try {
+      const r = await runBulkSiteChecks(picked.ids, (id) => invokeEdge('crawl-check', { lead_id: id, requested_from: 'outreach' }), { onProgress: (d, t) => setSiteBulk(`${d}/${t}`) });
+      onRefreshLeads?.();
+      const notes = [
+        picked.noWebsite ? `${picked.noWebsite} had no website` : '',
+        r.tooHeavy ? `${r.tooHeavy} pages were too heavy to read — try those again later` : '',
+        r.failed ? `${r.failed} could not be checked` : '',
+        picked.overMax ? `only the first ${picked.ids.length} were queued — press again for the other ${picked.overMax}` : '',
+      ].filter(Boolean).join('. ');
+      toast({ title: `Site risk checked for ${r.done} lead${r.done === 1 ? '' : 's'}`, description: notes || 'Each lead now shows its Site risk.', variant: r.done === 0 ? 'destructive' : undefined });
+    } finally { setSiteBulk(null); }
+  };
   const handleBulkFindSocials = async () => {
     if (needsFullList()) return;
     if (socialBulk) return;
@@ -2552,6 +2578,20 @@ export function OutreachTable({
                   >
                     {socialBulk ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <SearchCheck className="h-3.5 w-3.5 mr-1.5 text-sky-500" />}
                     {socialBulk ? `Finding socials ${socialBulk}` : `Find socials (${Math.min(selectedIds.size, SOCIAL_BULK_MAX)})`}
+                  </Button>
+                )}
+                {!readOnly && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="bg-background text-xs h-8"
+                    disabled={siteBulk !== null}
+                    title="Read each selected lead's website and work out its Site risk — a few at a time, nothing is sent to anyone"
+                    onClick={handleBulkSiteRisk}
+                    data-testid="bulk-check-site-risk"
+                  >
+                    {siteBulk ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5 mr-1.5 text-amber-500" />}
+                    {siteBulk ? `Checking site risk ${siteBulk}` : `Check site risk (${selectedIds.size})`}
                   </Button>
                 )}
                 {/* ── RUN AI AUDIT (sales, fix/07) ── research only: never sends, never writes the lead.

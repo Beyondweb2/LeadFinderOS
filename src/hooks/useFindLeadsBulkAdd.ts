@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { invokeEdge, EdgeFunctionError } from '@/lib/edgeInvoke';
 import { useSubscription } from '@/hooks/useSubscription';
 import { leadSourceFor } from '@/lib/outreachLeadColumns';
+import { queueNewLeadSiteCheck } from '@/lib/newLeadSiteCheck';
 import {
   runFindLeadsBulkAdd, type AddContext, type AddProgress, type BulkAddLead, type BulkAddOutcome, type LookupAnswer,
   type LookupResult, type AddRowAnswer, type AddVisibility, visibilityOf,
@@ -68,6 +69,14 @@ export function useFindLeadsBulkAdd() {
       window.dispatchEvent(new CustomEvent('crm-lead-added'));
       window.dispatchEvent(new CustomEvent('sales-lead-changed'));
       const ids = res.rows.filter((r) => r.outcome === 'created' && r.lead_id).map((r) => r.lead_id as string);
+      /* ⛔ EVERY NEW LEAD WITH A WEBSITE GETS ITS SITE CHECK (found 2026-12-06: 105 of 111 leads added in ONE Find Leads batch were never
+         checked — this batch path was the one add path that did not queue it). Paced (2 at a time) by queueNewLeadSiteCheck; best effort. */
+      const byKey = new Map(leads.map((l) => [String(l.id), l]));
+      for (const r of res.rows) {
+        if (r.outcome !== 'created' || !r.lead_id) continue;
+        const site = (byKey.get(String(r.k)) as { websiteUrl?: string | null } | undefined)?.websiteUrl;
+        queueNewLeadSiteCheck(r.lead_id as string, site, (id) => invokeEdge('crawl-check', { lead_id: id, requested_from: 'outreach' }));
+      }
       try { res.visibility = await readBack(role, ids); } catch { res.visibility = null; }
     }
     return res;

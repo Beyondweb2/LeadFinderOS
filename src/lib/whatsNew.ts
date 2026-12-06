@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-06-site-check-every-add', date: '2026-12-06', title: 'Every new lead gets its site check, and a Check site risk button for selected leads', audience: 'admin',
+    body: 'Leads added from Find Leads and Coverage in one go, and leads from a file import, were never checked for site risk until someone audited them. They are now queued automatically, a few at a time. In Outreach, tick leads and press Check site risk to check them on demand.',
+    report: {
+      added: ['Check site risk button for ticked leads in Outreach.'],
+      changed: ['Find Leads / Coverage bulk adds and file imports now queue each new lead\'s site check.'],
+      removed: [],
+      effect: 'New leads show their Site risk without anyone running the check by hand.'
+    } },
   { id: '2026-12-06-spam-detector-fix', date: '2026-12-06', title: 'Hidden-spam check fixed: no more false alarms from Wix font names or the word "slot"', audience: 'admin',
     body: 'The hidden-spam check now only counts Japanese text a visitor can actually read (not font lists in the page code), needs a real gambling term (not the word "slot" on its own), and only flags hidden links that go to another website. Of the 8 sites you checked by eye, the 6 false alarms are now clear and the 2 real ones still flag. Hidden-spam and redirect warnings are back on the website check page.',
     report: {
