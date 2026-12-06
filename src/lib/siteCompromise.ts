@@ -14,7 +14,9 @@ export interface CompromiseFinding {
 
 /** Spam topics, each a word list. Whole-word, case-insensitive. */
 const SPAM_TOPICS: { topic: string; re: RegExp }[] = [
-  { topic: 'casino or betting', re: /\b(casino|casinos|slots?|poker|roulette|blackjack|sportsbook|betting|bookmaker|togel|slot gacor|judi)\b/i },
+  /* ⛔ "slot" ALONE IS NOT GAMBLING (Paul, 2026-12-06: a driving school's "a weekly slot lesson booking"). A real gambling term is needed:
+     casino, betting, poker…, or a slot PHRASE (slot online / gacor / demo / maxwin / 88, "situs slot", "link alternatif"). */
+  { topic: 'casino or betting', re: /\b(casino|casinos|poker|roulette|blackjack|sportsbook|betting|bookmaker|togel|judi|slot (?:online|gacor|demo|maxwin|88|777|terpercaya)|situs slot|link alternatif|daftar slot)\b/i },
   { topic: 'pharmacy', re: /\b(viagra|cialis|levitra|kamagra|tramadol|xanax|pharmacy online|buy (?:generic )?(?:viagra|cialis)|erectile)\b/i },
   { topic: 'payday loans', re: /\b(payday loans?|cash advance|instant loans?|online loans?|no credit check loans?)\b/i },
   { topic: 'adult content', re: /\b(porn|porno|xxx|escort|sex cams?|hentai)\b/i },
@@ -40,12 +42,29 @@ export function baseDomain(host: string): string {
   return ['co', 'org', 'com', 'ac', 'gov', 'net', 'ltd', 'plc', 'me'].includes(second) && p[p.length - 1].length === 2 ? p.slice(-3).join('.') : p.slice(-2).join('.');
 }
 
+/** A link host that is itself a gambling site name (casino, bet365-style, slot, poker, judi, togel). */
+const GAMBLING_HOST = /casino|\bbet\b|bet\d|\dbet|betting|slot|poker|judi|togel|sportsbook/i;
+const absUrl = (h: string) => (h.startsWith('//') ? `https:${h}` : h);
+
 function spamTopicsIn(text: string): string[] {
   return SPAM_TOPICS.filter((t) => t.re.test(text)).map((t) => t.topic);
 }
 
+/** The text a visitor reads: no comments, head, scripts, styles, templates, noscript, svg, tags or attributes, and no CSS that leaked into the text. */
+export function visibleText(html: string): string {
+  let t = (html || '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<head\b[\s\S]*?<\/head>/gi, ' ')
+    .replace(/<(script|style|noscript|template|svg|textarea)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ');
+  t = decodeEntities(t);
+  /* CSS written out as text ("…{display:flex;font-family:…}") is not reading matter. */
+  for (let i = 0; i < 3; i++) t = t.replace(/[^{}]*\{[^{}]*:[^{}]*\}/g, ' ');
+  return t.replace(/\s+/g, ' ').trim();
+}
+
 /** Hidden blocks (inline-styled invisible) whose own links or text carry spam words. */
-export function findHiddenSpam(html: string): CompromiseFinding[] {
+export function findHiddenSpam(html: string, siteHost = ''): CompromiseFinding[] {
   const out: CompromiseFinding[] = [];
   const src = html || '';
   /* An element with an invisible inline style: take its opening tag and what follows up to its closing tag (a bounded window). */
@@ -61,13 +80,20 @@ export function findHiddenSpam(html: string): CompromiseFinding[] {
     const links = [...block.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((l) => ({ href: decodeEntities(l[1]), text: stripTags(l[2]) }));
     const own = m[1].toLowerCase() === 'a' ? [{ href: /href\s*=\s*["']([^"']*)["']/i.exec(m[2])?.[1] ?? '', text: stripTags(block) }] : [];
     const all = [...links, ...own];
+    /* ⛔ HIDDEN-LINK SPAM MUST LINK OUT (Paul, 2026-12-06): a hidden block whose links all stay on the site's own domain (a driving school's
+       own lesson text) is not link spam. Only links to ANOTHER domain count. */
+    const outside = all.filter((l) => /^(?:https?:)?\/\//i.test(l.href) && !!hostOf(absUrl(l.href)) && (!siteHost || baseDomain(hostOf(absUrl(l.href))) !== baseDomain(siteHost)));
+    if (all.length && !outside.length) continue;
     const topicsFound = new Set<string>();
-    for (const l of all) for (const t of spamTopicsIn(`${l.text} ${decodeEntities(l.href).replace(/[-_/.]/g, ' ')}`)) topicsFound.add(t);
-    /* Spam words in plain hidden text (no link) also count, but only when the block is mostly spam words, not a page that sells them. */
+    for (const l of outside) {
+      for (const t of spamTopicsIn(`${l.text} ${decodeEntities(l.href).replace(/[-_/.]/g, ' ')}`)) topicsFound.add(t);
+      if (GAMBLING_HOST.test(hostOf(absUrl(l.href)))) topicsFound.add('casino or betting');
+    }
+    /* Spam words in plain hidden text (no link at all) also count, but only when the block is mostly spam words, not a page that sells them. */
     const plain = stripTags(block);
     if (!all.length && spamTopicsIn(plain).length && plain.length < 600) for (const t of spamTopicsIn(plain)) topicsFound.add(t);
     if (!topicsFound.size) continue;
-    const external = all.filter((l) => /^https?:\/\//i.test(l.href));
+    const external = outside;
     const key = [...topicsFound].sort().join('|');
     if (seen.has(key)) continue;
     seen.add(key);
@@ -83,14 +109,15 @@ export function findHiddenSpam(html: string): CompromiseFinding[] {
   /* Japanese-keyword spam: kana text on a page that does not declare Japanese. */
   const lang = /<html[^>]*\blang\s*=\s*["']([a-z-]+)/i.exec(src)?.[1]?.toLowerCase() ?? '';
   if (!lang.startsWith('ja')) {
-    const visibleSrc = src.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ');
+    /* ⛔ VISIBLE TEXT ONLY (Paul, 2026-12-06): Wix pages carry font lists (メイリオ, ヒラギノ角ゴ) in CSS, style attributes and scripts. */
+    const visibleSrc = visibleText(src);
     const kana = visibleSrc.match(KANA) ?? [];
     if (kana.length >= KANA_MIN) {
       const at = visibleSrc.search(KANA);
       out.push({
         id: 'japanese-text', kind: 'hidden_spam',
         text: `The homepage contains ${kana.length} Japanese characters although the page is not in Japanese.`,
-        evidence: `Page language is ${lang ? `"${lang}"` : 'not declared'}; text found near: ${snippet(stripTags(visibleSrc.slice(Math.max(0, at - 60), at + 160)))}`,
+        evidence: `Page language is ${lang ? `"${lang}"` : 'not declared'}; text found near: ${snippet(visibleSrc.slice(Math.max(0, at - 60), at + 160))}`,
       });
     }
   }
@@ -153,6 +180,6 @@ export function compromiseFindings(i: { html: string; host: string; webRisk: Web
   const out: CompromiseFinding[] = [];
   const g = googleWarningFinding(i.host, i.webRisk, i.checkedAt);
   if (g) out.push(g);
-  if (i.readable) out.push(...findHiddenSpam(i.html), ...findRedirectScripts(i.html, i.host));
+  if (i.readable) out.push(...findHiddenSpam(i.html, i.host), ...findRedirectScripts(i.html, i.host));
   return out;
 }

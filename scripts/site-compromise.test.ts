@@ -93,5 +93,19 @@ ok(/if \(!key\) return null/.test(fetchSrc), 'no key = the lookup is off');
 ok(fetchSrc.includes('WEB_RISK_MAX_PER_INVOCATION'), 'a per-run cap on Google calls');
 ok(!/wp-login|wp-admin|xmlrpc/i.test(fetchSrc + read('src/lib/siteCompromise.ts').replace(/\/\*[\s\S]*?\*\//g, '')), 'no login / admin paths are touched');
 
+/* ── Paul's spot-check of the 8 flagged leads (2026-12-06): 6 false alarms must pass clean, the 2 real ones must still flag ── */
+import { SPAM_SPOTCHECK } from './site-risk-spam-fixtures.ts';
+import { compromiseFindings, visibleText } from '../src/lib/siteCompromise.ts';
+for (const x of SPAM_SPOTCHECK) {
+  const hits = compromiseFindings({ html: x.html, host: x.host, webRisk: null, checkedAt: '2026-12-06T00:00:00Z', readable: true });
+  ok(x.flag ? hits.some((h) => h.kind === 'hidden_spam') : hits.length === 0, `spot-check #${x.n} ${x.name}: ${x.flag ? 'still flagged' : 'clean'} (${x.why})`);
+}
+ok(findHiddenSpam('<div style="display:none">weekly slot lesson booking</div>', 'x.co.uk').length === 0, '"slot" alone in hidden text is not gambling');
+ok(findHiddenSpam('<div style="display:none"><a href="https://example-casino.com/">Play</a></div>', 'x.co.uk').length === 1, 'a gambling domain is enough');
+ok(findHiddenSpam('<div style="display:none"><a href="https://other.com/">slot gacor online</a></div>', 'x.co.uk').length === 1, 'a real slot phrase to another domain flags');
+ok(findHiddenSpam('<div style="display:none"><a href="/slot-gacor-online">slot gacor online</a></div>', 'x.co.uk').length === 0, 'hidden links that stay on the site are not link spam');
+ok(visibleText('<head><style>a{x:y}</style></head><body><p style="font-family:メイリオ">Hello</p><script>var a="ヒラギノ"</script></body>') === 'Hello', 'visible text drops head, style, attributes, scripts');
+ok(findHiddenSpam('<html lang="en"><body>' + 'こんにちは世界ラーメン寿司カレーうどん'.repeat(3) + '</body></html>').length === 1, 'real visible Japanese text on an English page still flags');
+
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
 process.exit(failures ? 1 : 0);

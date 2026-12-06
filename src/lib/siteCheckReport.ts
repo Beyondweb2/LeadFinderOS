@@ -114,9 +114,10 @@ export function siteCheckLines(stored: SiteRiskStoredFindings | null | undefined
       case 'down': text = f.level === 'high' ? 'Your website was showing a server error when we checked it.' : 'Your website did not answer when we checked it.'; break;
       case 'slow': text = f.text.replace(/^The homepage took/, 'Your homepage took'); break;
       case 'google_warning': text = 'Google is showing a warning on your website.'; break;
-      /* ⛔ hidden_spam and redirect_script are NOT shown or counted on this page yet (Paul, 2026-12-06): kept in the app only,
-         until the detector is spot-checked (docs/site-risk-spam-spotcheck.md). */
-      case 'hidden_spam': case 'redirect_script': text = null; break;
+      /* Shown again 2026-12-06, after the detector's three fixes (visible text only, real gambling terms only, links must go to another
+         domain) and Paul's spot-check of the 8 flagged leads (docs/site-risk-spam-spotcheck.md). */
+      case 'hidden_spam': text = f.text.replace(/^The homepage contains/, 'Your homepage contains'); break;
+      case 'redirect_script': text = f.text.replace(/^The homepage/, 'Your homepage'); break;
       default: text = null;
     }
     if (text) out.push({ level: f.level, text });

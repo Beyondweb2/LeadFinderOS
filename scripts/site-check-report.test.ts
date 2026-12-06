@@ -66,9 +66,9 @@ ok(siteCheckAiBlock(m(0, 0, 0, ["Ace"]), "a solicitor", "Chippenham") === null, 
 ok(siteCheckAiBlock(m(0, 6, 0, []), "a solicitor", "Chippenham") === null, "no firms: no line");
 
 ok(tradePhrase("Plumbers") === "a plumber" && tradePhrase("Driving instructors") === "a driving instructor" && tradePhrase("locksmith") === "a locksmith" && tradePhrase("Accountants") === "an accountant" && tradePhrase("") === "", "trade phrase");
-/* spam / redirect are held back; plain English only */
-const held = siteCheckLines({ version: 1, wordpress: null, findings: [F("s", "hidden_spam", "high", "The homepage contains hidden links to casino"), F("r", "redirect_script", "high", "The homepage has a redirect")] } as never, "2026-12-06T00:00:00Z", 99);
-ok(held.length === 0, "hidden spam and redirect findings are not shown or counted");
+/* spam / redirect are shown and counted again (2026-12-06) */
+const spam = siteCheckLines({ version: 1, wordpress: null, findings: [F("s", "hidden_spam", "high", "The homepage contains hidden links to casino or betting that a visitor cannot see."), F("r", "redirect_script", "high", "The homepage sends visitors straight to another website (x.com).")] } as never, "2026-12-06T00:00:00Z", 99);
+ok(spam.length === 2 && spam[0].text.startsWith("Your homepage contains hidden links") && spam[1].text.startsWith("Your homepage sends visitors"), "hidden spam and redirect findings are shown and counted, in plain words");
 const https = siteCheckLines({ version: 1, wordpress: null, findings: [F("no-https", "https", "high", "x")] } as never, "2026-12-06T00:00:00Z");
 ok(https[0].text === `Your website has no padlock, so browsers warn visitors it's "Not secure".`, "padlock wording");
 /* the page */

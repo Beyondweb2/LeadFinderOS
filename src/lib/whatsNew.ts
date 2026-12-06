@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-06-spam-detector-fix', date: '2026-12-06', title: 'Hidden-spam check fixed: no more false alarms from Wix font names or the word "slot"', audience: 'admin',
+    body: 'The hidden-spam check now only counts Japanese text a visitor can actually read (not font lists in the page code), needs a real gambling term (not the word "slot" on its own), and only flags hidden links that go to another website. Of the 8 sites you checked by eye, the 6 false alarms are now clear and the 2 real ones still flag. Hidden-spam and redirect warnings are back on the website check page.',
+    report: {
+      added: [],
+      changed: ['Japanese text is counted from visible text only.', 'Gambling needs a real term or a gambling website name.', 'Hidden links must go to another website.', 'Hidden-spam and redirect warnings show on the website check page again.'],
+      removed: ['False hidden-spam warnings on 6 leads, once they are checked again.'],
+      effect: 'Fewer wrong warnings about hidden spam, so what the website check page tells a business owner can be trusted.'
+    } },
   { id: '2026-12-06-website-check-page', date: '2026-12-06', title: 'Website check page: a personal link to send a business, new leads checked automatically, two new trades', audience: 'admin',
     body: 'Each lead with a high or medium Site risk now has a "Copy website check link" button. The link opens a one-screen page for that business: what we found on their website, who AI recommends instead of them (only when the audit shows that), and a button to book a free call. New leads are now checked automatically. Solicitors and Private clinics are on the Coverage page, and the Outreach Filters menu now fits the screen.',
     report: {
