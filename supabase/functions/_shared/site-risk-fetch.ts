@@ -195,7 +195,7 @@ export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checke
     }
     let r = r0;
     /* A browser fetches a missing intermediate certificate; so do we, before calling the certificate bad. */
-    if (!r.responded && /^https:/i.test(homeUrl) && certProblemOf(r.error) === "untrusted") {
+    if (!r.responded && certProblemOf(r.error) === "untrusted") {
       const fixed = await readHomeViaIntermediates(homeUrl);
       if (fixed) r = fixed;
     }
@@ -215,11 +215,13 @@ export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checke
         otherHostState = st === "no_answer" ? null : st;
       } catch { /* unreadable host: nothing said */ }
     }
+    /* The page a visitor gets is an error page (5xx, or a plain 403 that is not a bot challenge). */
+    const homeErrorPage = r.responded && (r.status >= 500 || (r.status === 403 && !CHALLENGE_RE.test((r.html || "").slice(0, 3000))));
     const latest = r.responded && !r.blocked ? await latestVersionsFor(r.html) : null;
     const webRisk = await lookupWebRisk(landed);
     return assessSiteRisk({
       homeUrl, finalUrl: landed, responded: r.responded, status: r.status, blocked: r.blocked, error: r.error ?? null,
-      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered: plain ? plain.answered : null, plainHttpErrorPage: plain ? plain.errorPage : null,
+      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered: plain ? plain.answered : null, plainHttpErrorPage: plain ? plain.errorPage : null, homeErrorPage,
       httpsState, otherHost, otherHostState, checkedAt, latest, webRisk,
     });
   } catch (e) {
