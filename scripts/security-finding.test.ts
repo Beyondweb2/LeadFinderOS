@@ -48,5 +48,9 @@ ok(/requireAdmin/.test(fn) && /x-internal-job/.test(fn) && /scan === true/.test(
 ok(/SCAN_MAX_LIMIT = 8/.test(fn) && /SCAN_MAX_BATCHES = 2_500/.test(fn) && /batchesLeft > 1/.test(fn), "scan batches and chain length are capped");
 ok(!/whatsapp|send-sms|send-email|queue/i.test(fn.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "the scan touches no sender or queue");
 
+ok(/site_risk_scan_settings/.test(fn) && /gate\.stopped !== false/.test(fn) && /action: act, stopped/.test(fn), "stop switch: read before every batch, unreadable = stopped, admin can stop / resume / status");
+const mig2 = readFileSync(new URL("../supabase/migrations/20270104090000_site_risk_scan_stop.sql", import.meta.url), "utf8");
+ok(/enable row level security/.test(mig2) && /revoke all on public\.site_risk_scan_settings from anon, authenticated/.test(mig2) && !/drop |delete |truncate /i.test(mig2), "stop-switch migration is additive, RLS on, service role only");
+
 console.log(f ? `\n${f} FAILED` : "\nALL PASSED");
 process.exit(f ? 1 : 0);

@@ -155,9 +155,24 @@ Deno.serve(async (req) => {
       return json({ ok: true, google_only: true, dry_run: dry, checked: grows.length, ...counts, ...(counts.no_answer ? { google: webRiskDiagnostic() } : {}), next_after: grows.length >= gLimit ? lastG : null });
     }
 
+    /* THE STOP SWITCH (migration 20270104090000): {action:"stop"} / {action:"resume"} / {action:"status"}, admin or the internal door.
+       A scan batch reads it before doing anything; stopped, or a row we cannot read, means the batch does nothing and the chain ends. */
+    const act = (body as { action?: string }).action;
+    if (act === "stop" || act === "resume" || act === "status") {
+      if (act !== "status") {
+        const { error: we } = await service.from("site_risk_scan_settings").update({ stopped: act === "stop", updated_at: new Date().toISOString() }).eq("id", true);
+        if (we) return json({ ok: false, error: "write_failed", detail: we.message }, 500);
+      }
+      const { data: st, error: re } = await service.from("site_risk_scan_settings").select("stopped").eq("id", true).maybeSingle();
+      if (re || !st) return json({ ok: false, error: "read_failed", detail: re?.message ?? "no settings row" }, 500);
+      return json({ ok: true, action: act, stopped: st.stopped === true });
+    }
+
     /* SERVER-SIDE SCAN — see the block at the top. */
     const sb = body as { scan?: boolean; phase?: ScanPhase; max_batches?: number; chain?: boolean; limit?: number; after?: string | null };
     if (sb.scan === true) {
+      const { data: gate } = await service.from("site_risk_scan_settings").select("stopped").eq("id", true).maybeSingle();
+      if (!gate || gate.stopped !== false) return json({ ok: true, scan: true, stopped: true, checked: 0, chained: false });
       const phase: ScanPhase = sb.phase === "mobile" || sb.phase === "rest" ? sb.phase : "stored";
       const batchLimit = Math.max(1, Math.min(SCAN_MAX_LIMIT, Math.floor(Number(sb.limit) || SCAN_LIMIT)));
       const batchesLeft = Math.max(0, Math.min(SCAN_MAX_BATCHES, Math.floor(Number(sb.max_batches) || 2_000)));
