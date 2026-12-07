@@ -8,7 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
-import { couldntCheck, findingLabel, plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings, visitorLabels } from '@/lib/secureSites';
+import { couldntCheck, findingLabel, plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -28,20 +28,18 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
   const view = siteRiskPillView(risk);
   if (!view) return null;
   const pf = plainFindings(risk);
-  const seen = couldntCheck(risk) ? [] : visitorLabels(risk);
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
         <TooltipTrigger asChild>
           <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[10px] font-semibold', PILL[view.level])}
-            data-testid="site-risk-pill" data-level={view.level} aria-label={`${view.label}${seen.length ? `. ${seen.join(', ')}` : ''}. ${view.summary}`}>
+            data-testid="site-risk-pill" data-level={view.level} aria-label={`${view.label}. ${view.summary}`}>
             <ShieldAlert className="h-3 w-3" aria-hidden />{view.label}
-            {seen.length > 0 && <span className="font-medium opacity-90" data-testid="site-risk-seen">· {seen.join(' · ')}</span>}
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs" data-testid="site-risk-hover">
           {pf.lines.length ? (
-            <ul className="space-y-1">{pf.lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', DOT[l.level])} aria-hidden /><span><span className="font-semibold">{l.label}.</span> {l.text}</span></li>)}</ul>
+            <ul className="space-y-1">{pf.lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', DOT[l.level])} aria-hidden />{l.text}</li>)}</ul>
           ) : view.summary}
           {pf.minor > 0 && pf.lines.length > 0 && <span className="mt-1 block text-muted-foreground">+ {pf.minor} minor note{pf.minor === 1 ? '' : 's'} in the lead panel</span>}
         </TooltipContent>

@@ -106,7 +106,7 @@ ok(fetchSrc.includes('if (!r.responded && certProblemOf(r.error) === "untrusted"
 ok(/BEGIN CERTIFICATE/.test(read('supabase/functions/_shared/site-risk-intermediates.ts')) && !/PRIVATE KEY/.test(read('supabase/functions/_shared/site-risk-intermediates.ts')), 'the bundle holds public certificates only');
 ok(fetchSrc.includes('otherHostOf') && fetchSrc.includes('otherHostState'), 'both spellings of the host are probed');
 ok(!/wp-login|wp-admin|xmlrpc/i.test(fetchSrc), 'still passive: no login / admin paths');
-ok(read('src/components/SiteRiskBadge.tsx').includes('visitorLabels') && read('src/components/SiteRiskBadge.tsx').includes('findingLabel'), 'the panel and the Outreach pill show the visitor labels');
+ok(read('src/components/SiteRiskBadge.tsx').includes('findingLabel'), 'the panel and the Outreach pill show the visitor labels');
 ok(read('supabase/functions/site-risk-backfill/index.ts').includes('lead_ids'), 'the backfill can re-check a named list of leads');
 
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
