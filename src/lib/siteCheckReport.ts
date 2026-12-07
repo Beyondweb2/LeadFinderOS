@@ -118,8 +118,10 @@ export function siteCheckLines(stored: SiteRiskStoredFindings | null | undefined
           ? 'Anyone who types your plain web address gets a page with no padlock, which browsers label "Not secure".'
           : `Your website has no padlock, so browsers warn visitors it's "Not secure".`;
         break;
-      case 'certificate': text = "Your website's security certificate is not valid, so visitors' browsers warn them before they get in."; break;
-      case 'down': text = f.level === 'high' ? 'Your website was showing a server error when we checked it.' : 'Your website did not answer when we checked it.'; break;
+      case 'certificate': text = f.id === 'certificate-www'
+        ? "Your website's security certificate does not cover one version of your web address (with or without www), so visitors who use it get a browser warning."
+        : "Your website's security certificate is not valid, so visitors' browsers warn them before they get in."; break;
+      case 'down': text = f.id === 'error-page' ? 'Your website was showing an error page when we checked it.' : f.level === 'high' ? 'Your website was showing a server error when we checked it.' : 'Your website did not answer when we checked it.'; break;
       case 'slow': text = f.text.replace(/^The homepage took/, 'Your homepage took'); break;
       case 'google_warning': text = 'Google is showing a warning on your website.'; break;
       /* Shown again 2026-12-06, after the detector's three fixes (visible text only, real gambling terms only, links must go to another

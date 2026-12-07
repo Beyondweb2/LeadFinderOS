@@ -67,7 +67,7 @@ ok(r.findings[0].id === 'no-https' && r.level === 'high', 'https refused but pla
 r = assessSiteRisk(input({ responded: false, status: 0, html: '', error: 'timeout', headers: {} }));
 ok(r.findings.length === 1 && r.findings[0].id === 'down' && r.level === 'medium', 'no answer at all is "did not answer when we checked" (medium, one check)');
 r = assessSiteRisk(input({ status: 503, html: '<h1>Service Unavailable</h1>', headers: {} }));
-ok(r.findings.some((f) => f.id === 'down' && f.level === 'high') && !r.findings.some((f) => f.id === 'headers'), 'a 5xx is high and its headers are not judged');
+ok(r.findings.some((f) => f.id === 'error-page' && f.kind === 'down' && f.level === 'high') && !r.findings.some((f) => f.id === 'headers'), 'a 5xx is high and its headers are not judged');
 r = assessSiteRisk(input({ ms: 6200 }));
 ok(r.findings[0].id === 'slow' && r.findings[0].level === 'medium' && r.findings[0].text.includes('6.2 seconds'), 'a 6.2 s homepage is slow (medium)');
 r = assessSiteRisk(input({ ms: 3000 }));

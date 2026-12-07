@@ -40,7 +40,7 @@ export function isLtdOrLlpLead(lead: { id?: string | null; address?: string | nu
 }
 
 /* ── the plain-English findings, for the lead panel and the Outreach hover ── */
-export interface PlainFinding { level: 'high' | 'medium'; text: string }
+export interface PlainFinding { level: 'high' | 'medium'; text: string; label: string }
 const RANK = { high: 1, medium: 0 } as const;
 
 /** Every high / medium finding as the one plain line it already carries, high first; plugin findings fold into one line. Low ones are
@@ -48,9 +48,9 @@ const RANK = { high: 1, medium: 0 } as const;
 export function plainFindings(risk: StoredSiteRisk | null | undefined): { lines: PlainFinding[]; minor: number } {
   const all: SiteRiskFinding[] = risk?.site_risk_findings?.findings ?? [];
   const keep = all.filter((f): f is SiteRiskFinding & { level: 'high' | 'medium' } => f.level === 'high' || f.level === 'medium');
-  const lines: PlainFinding[] = keep.filter((f) => f.kind !== 'plugin').map((f) => ({ level: f.level, text: f.text }));
+  const lines: PlainFinding[] = keep.filter((f) => f.kind !== 'plugin').map((f) => ({ level: f.level, text: f.text, label: findingLabel(f) }));
   const plugins = keep.filter((f) => f.kind === 'plugin');
-  if (plugins.length) lines.push({ level: plugins.some((p) => p.level === 'high') ? 'high' : 'medium', text: plugins.length === 1 ? 'One add-on (plugin) is out of date.' : `${plugins.length} add-ons (plugins) are out of date.` });
+  if (plugins.length) lines.push({ level: plugins.some((p) => p.level === 'high') ? 'high' : 'medium', text: plugins.length === 1 ? 'One add-on (plugin) is out of date.' : `${plugins.length} add-ons (plugins) are out of date.`, label: 'Out-of-date plugins' });
   lines.sort((a, b) => RANK[b.level] - RANK[a.level]);
   return { lines, minor: all.length - keep.length };
 }
@@ -63,10 +63,33 @@ export function plainFindings(risk: StoredSiteRisk | null | undefined): { lines:
    showed Yes. NOT counted: slow, missing headers, outdated plugins, http-without-redirect, a WordPress gap that rule does not say, and
    "site down" (its own filter, siteDownState). A lead we never checked is 'unknown' (in neither Yes nor No). View only. */
 export type SecurityKind = 'wordpress' | 'https' | 'certificate' | 'hidden_spam' | 'redirect_script' | 'google_warning';
+/* WHAT A VISITOR ACTUALLY SEES (2026-12-07, fix/site-risk-accuracy): "Not secure" = plain http, no HTTPS on the server; "Security warning page" = the browser's
+   full-page warning for a broken / expired / wrong-name certificate; "Error page" = the site answers with a 5xx or a 403 (not a security finding). */
 export const SECURITY_KIND_LABELS: Record<SecurityKind, string> = {
-  wordpress: 'Out-of-date WordPress', https: 'No HTTPS', certificate: 'Certificate error', hidden_spam: 'Spam / hacked content',
+  wordpress: 'Out-of-date WordPress', https: 'Not secure', certificate: 'Security warning page', hidden_spam: 'Spam / hacked content',
   redirect_script: 'Spam / hacked content', google_warning: 'Google warning',
 };
+/** The visitor-facing label of one stored finding (any kind). Old stored rows (before the labels) read the same: they carry the same ids. */
+export function findingLabel(f: SiteRiskFinding): string {
+  if (f.id === 'certificate-www') return 'Security warning on one address only';
+  if (f.kind === 'down') return f.id === 'error-page' || /error page|server error/i.test(f.text) ? 'Error page' : 'Site down';
+  if (f.id === 'http-no-redirect') return 'No redirect to HTTPS';
+  if (f.kind === 'https') return SECURITY_KIND_LABELS.https;
+  if (f.kind === 'certificate') return SECURITY_KIND_LABELS.certificate;
+  if (f.kind === 'hidden_spam' || f.kind === 'redirect_script') return 'Spam / hacked content';
+  if (f.kind === 'google_warning') return 'Google warning';
+  if (f.kind === 'wordpress') return 'Out-of-date WordPress';
+  if (f.kind === 'plugin') return 'Out-of-date plugin';
+  if (f.kind === 'slow') return 'Slow';
+  if (f.kind === 'headers') return 'Missing security headers';
+  return f.kind;
+}
+/** The three things a visitor can meet, from the stored findings: "Not secure", "Security warning page", "Error page" (in that order, none repeated). */
+export function visitorLabels(risk: StoredSiteRisk | null | undefined): string[] {
+  const want = ['Not secure', 'Security warning page', 'Error page'];
+  const have = new Set((risk?.site_risk_findings?.findings ?? []).map(findingLabel));
+  return want.filter((w) => have.has(w));
+}
 /** `checkedAt` = when the check ran (site_risk_at); the WordPress rule counts years from it. */
 export function isSecurityFinding(f: SiteRiskFinding, checkedAt: string = new Date().toISOString(), wpVersion?: string | null): boolean {
   switch (f.kind) {
@@ -76,7 +99,8 @@ export function isSecurityFinding(f: SiteRiskFinding, checkedAt: string = new Da
       return !!v && !!latest && wpMajorBehind(v, latest, checkedAt);
     }
     case 'https': return f.id === 'no-https';
-    case 'certificate': case 'hidden_spam': case 'redirect_script': case 'google_warning': return true;
+    case 'certificate': return f.id !== 'certificate-www'; /* one address warns, the other works: a weaker finding of its own, not a Yes */
+    case 'hidden_spam': case 'redirect_script': case 'google_warning': return true;
     default: return false;
   }
 }

@@ -33,7 +33,7 @@ ok(!isSecurityFinding(F("x", "mystery", "high")), "an unknown kind is not counte
 const mixed = risk([F("no-https", "https", "high"), F("hidden-spam", "hidden_spam", "high"), F("redirect", "redirect_script", "high"), F("slow", "slow", "medium"), F("headers", "headers", "low"), F("down", "down", "medium")]);
 const s = splitFindings(mixed);
 ok(s.security.length === 3 && s.other.length === 3, "the panel split: 3 security, 3 other (slow, headers, down)");
-ok(securityLabels(mixed).join("|") === "No HTTPS|Spam / hacked content", "labels de-duplicated (spam and redirect read the same)");
+ok(securityLabels(mixed).join("|") === "Not secure|Spam / hacked content", "labels de-duplicated (spam and redirect read the same)");
 ok(securityFindingMatches(mixed, "yes") && !securityFindingMatches(mixed, "no") && securityFindingMatches(mixed, "all"), "Yes keeps it, No drops it");
 const clean = risk([F("slow", "slow", "medium")], "medium");
 ok(!securityFindingMatches(clean, "yes") && securityFindingMatches(clean, "no"), "a checked site with only SEO notes is a No");

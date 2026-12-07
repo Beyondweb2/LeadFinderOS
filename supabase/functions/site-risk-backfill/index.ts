@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       const who = await requireAdmin(req, service);
       if (!who.ok) return json(refusalBody(who), who.status);
     }
-    const body = await req.json().catch(() => ({})) as { limit?: number; after?: string | null; dry_run?: boolean; redo?: boolean; google_only?: boolean };
+    const body = await req.json().catch(() => ({})) as { limit?: number; after?: string | null; dry_run?: boolean; redo?: boolean; google_only?: boolean; lead_ids?: string[] };
     const dry = body.dry_run === true;
 
     /* GOOGLE-ONLY PASS (2026-12-06): for leads already checked without Google ("not run"), ask Google Web Risk about the domain and merge its
@@ -210,8 +210,13 @@ Deno.serve(async (req) => {
     /* UK leads that already have a stored website check. Ordered by lead id so `after` pages through them. */
     let q = service.from("lead_crawl_checks").select("lead_id, url, site_risk, outreach_leads!inner(id, website, country)")
       .in("outreach_leads.country", ["UK", "GB", "United Kingdom"]).order("lead_id", { ascending: true }).limit(limit);
-    if (body.after) q = q.gt("lead_id", body.after);
-    if (body.redo !== true) q = q.is("site_risk", null);
+    /* RE-CHECK A NAMED LIST (2026-12-07, fix/site-risk-accuracy): `lead_ids` (max 25 uuids) re-judges exactly those leads with the current rules. */
+    const named = Array.isArray(body.lead_ids) ? body.lead_ids.filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)).slice(0, MAX_LIMIT) : null;
+    if (named) q = q.in("lead_id", named);
+    else {
+      if (body.after) q = q.gt("lead_id", body.after);
+      if (body.redo !== true) q = q.is("site_risk", null);
+    }
     const { data, error } = await q;
     if (error) return json({ ok: false, error: "read_failed", detail: error.message }, 500);
     const rows = (data ?? []) as unknown as { lead_id: string; url: string | null; outreach_leads: { website?: string | null } | { website?: string | null }[] }[];
@@ -230,11 +235,11 @@ Deno.serve(async (req) => {
         const { error: upErr } = await service.from("lead_crawl_checks").update(siteRiskColumns(risk)).eq("lead_id", r.lead_id);
         if (upErr) { failed++; continue; }
       }
-      done.push({ lead_id: r.lead_id, site: homeUrl, level: risk.level, findings: risk.findings.length, ...(dry ? { said: risk.findings.map((f) => f.text) } : {}) });
+      done.push({ lead_id: r.lead_id, site: homeUrl, level: risk.skipped ? null : risk.level, findings: risk.findings.length, said: risk.skipped ? ["skipped: directory"] : risk.findings.map((f) => f.id) });
       await new Promise((res) => setTimeout(res, PAUSE_MS));
     }
     const last = rows.length ? rows[rows.length - 1].lead_id : null;
-    return json({ ok: true, dry_run: dry, checked: done.length, failed, next_after: rows.length >= limit ? last : null, done });
+    return json({ ok: true, dry_run: dry, checked: done.length, failed, next_after: !named && rows.length >= limit ? last : null, done });
   } catch (e) {
     return json({ ok: false, error: "unexpected", detail: String((e as Error)?.message ?? e).slice(0, 300) }, 500);
   }
