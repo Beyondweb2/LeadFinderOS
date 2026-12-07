@@ -15,6 +15,8 @@ ok(!isLeadCheckCode("k4m2p9x0") && !isLeadCheckCode("k4m2p9x-") && !isLeadCheckC
 ok(splitCheckSlug("k4m2p9xz-check") === "k4m2p9xz" && siteCheckUrl("k4m2p9xz") === "https://findable.live/r/k4m2p9xz-check", "same -check link shape");
 const mig = readFileSync(new URL("../supabase/migrations/20270103090000_lead_check_code.sql", import.meta.url), "utf8");
 ok(mig.includes(`'${SHORT_CODE_ALPHABET}'`) && mig.includes(`for i in 1..${LEAD_CHECK_CODE_LEN} loop`), "migration alphabet and length match the lib");
+const code = mig.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+ok(code.includes("uuid_send(gen_random_uuid())") && !/[^_]random\(\)/.test(code), "the code comes from the cryptographic source, never random()");
 ok(/my_role\(\) is distinct from 'admin' and not public\.can_work_lead/.test(mig) && /revoke all on function public\.lead_check_code\(uuid\) from public, anon/.test(mig), "mint is role-checked and not open to anon");
 ok(/risk_not_high_or_medium/.test(mig), "a code is only minted for a high / medium site");
 

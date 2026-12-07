@@ -20,6 +20,7 @@ declare
   v_risk text;
   v_code text;
   c text;
+  b bytea;
   i int;
   tries int := 0;
 begin
@@ -37,9 +38,12 @@ begin
     return jsonb_build_object('ok', true, 'code', v_code);
   end if;
   loop
+    -- Unguessable: the bytes come from gen_random_uuid() (the server's cryptographic random source), not random(). Only the
+    -- uuid's fully random bytes are used (6 and 8 carry the version / variant bits). 31^8 ≈ 8.5e11 possible codes.
+    b := uuid_send(gen_random_uuid());
     c := '';
     for i in 1..8 loop
-      c := c || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1);
+      c := c || substr(alphabet, 1 + (get_byte(b, (array[0,1,2,3,4,5,9,10])[i]) % length(alphabet)), 1);
     end loop;
     begin
       update public.lead_crawl_checks set check_code = c where lead_id = _lead_id and check_code is null;
