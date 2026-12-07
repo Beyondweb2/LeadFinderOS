@@ -41,7 +41,8 @@ export const SITE_CHECK_STATS: readonly { big: string; text: string; source: str
   { big: 'Nearly 1 in 2', text: 'UK small businesses were hit by a cyber attack or breach last year', source: 'UK Government Cyber Security Breaches Survey' },
   { big: '9 in 10', text: 'WordPress security holes are in add-ons', source: 'Patchstack, 2026' },
 ];
-export const SITE_CHECK_SOURCES = 'Sources: UK Government, Cyber Security Breaches Survey; Patchstack, 2026.';
+export const SITE_CHECK_AI_LINE = "AI is making cyber attacks more frequent and more effective. The UK's National Cyber Security Centre (part of GCHQ) says AI tools are helping attackers find weak websites faster.";
+export const SITE_CHECK_SOURCES = 'Sources: UK Government, Cyber Security Breaches Survey; Patchstack, 2026; National Cyber Security Centre, Impact of AI on cyber threat from now to 2027.';
 export const SITE_CHECK_BASIS = 'Based on a public check of your website only.';
 
 /** Words that must never appear on the page (the test scans every rendered string for them). */
@@ -250,6 +251,7 @@ body{margin:0;background:#f1efe9;color:var(--txt);font-family:-apple-system,Blin
 .sc-body{padding:22px 22px 8px}
 .sc-name{margin:0;font-size:30px;line-height:1.15;font-weight:800;color:var(--ink)}
 .sc-town{margin:4px 0 0;color:var(--mut);font-size:15px}
+.sc-ailine{margin:14px 0 0;font-size:15px;line-height:1.5}
 .sc h2{margin:26px 0 10px;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
 .sc-find{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .sc-find li{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-size:16px}
@@ -293,7 +295,7 @@ ${i.lines.length ? `<ul class="sc-find">${i.lines.map((l) => `<li data-level="${
 ${bar}
 <main class="sc-body">
 <h1 class="sc-name" data-testid="sc-for">${esc(name)}</h1>${i.town ? `<p class="sc-town">${esc(i.town)}</p>` : ''}
-${found}${aiBlock}
+${found ? `<p class="sc-ailine" data-testid="sc-ai-line">${esc(SITE_CHECK_AI_LINE)}</p>` : ''}${found}${aiBlock}
 <h2>Why it matters</h2>
 <div class="sc-stats">${SITE_CHECK_STATS.map((s) => `<div class="sc-stat"><b>${esc(s.big)}</b><span>${esc(s.text)}</span><small>${esc(s.source)}</small></div>`).join('')}</div>
 <h2>How we fix it</h2>
