@@ -2,6 +2,7 @@ import { isPlausibleUkMobile } from './smsStatus.ts';
 import { companyTypeOf, isCompanyTypeTarget } from './companyType.ts';
 import type { CompaniesHouseCheckRow } from './companiesHouse.ts';
 import type { SiteRiskFinding, StoredSiteRisk } from './siteRisk.ts';
+import { wpMajorBehind } from './siteCheckReport.ts';
 
 /* ══ SECURE SITES OUTREACH (2026-12-07, feat/secure-sites-pipeline) — security-pain outreach that needs no AI audit ══
    Team-only view helpers: the Outreach filters (WordPress yes/no, UK mobile 07 yes/no, Ltd / LLP only) and the plain-English
@@ -55,28 +56,37 @@ export function plainFindings(risk: StoredSiteRisk | null | undefined): { lines:
 }
 
 /* ── SECURITY FINDING (2026-12-07, feat/security-finding-filter) — a REAL security problem, not an SEO / content note ──
-   "Site risk: high" mixes both: a slow page or a missing header can make it medium/high-ish, and plugin versions are noise. Security finding
-   = Yes only when a stored finding is one of: WordPress core out of date (medium or high — a patch-level gap, level low, is not said),
-   no HTTPS ('no-https' only: plain http with https not answering), a certificate error, hidden spam / redirect scripts (signs of a
-   hack), the site down, or a Google Web Risk flag. NOT counted: slow, missing security headers, outdated plugins, http-without-redirect.
-   A lead we never checked is 'unknown' (in neither Yes nor No). View only — nothing is sent, queued or skipped. */
-export type SecurityKind = 'wordpress' | 'https' | 'certificate' | 'hidden_spam' | 'redirect_script' | 'down' | 'google_warning';
+   Yes ONLY for: no HTTPS ('no-https'), a certificate error, hidden spam / redirect script (signs of a hack), a Google Web Risk flag, or
+   WordPress that is CLEARLY out of date by the SAME rule the check page and report use (siteCheckReport.wpMajorBehind: a full major version
+   behind AND the branch released 3+ years before the check). Fixed 2026-12-07 after Paul's spot-check: the first version trusted the stored
+   level, which calls 6.8.13 beside 7.1.5 "high" (a whole major number behind, though 6.8 is from 2025 and still patched), so SEO-only sites
+   showed Yes. NOT counted: slow, missing headers, outdated plugins, http-without-redirect, a WordPress gap that rule does not say, and
+   "site down" (its own filter, siteDownState). A lead we never checked is 'unknown' (in neither Yes nor No). View only. */
+export type SecurityKind = 'wordpress' | 'https' | 'certificate' | 'hidden_spam' | 'redirect_script' | 'google_warning';
 export const SECURITY_KIND_LABELS: Record<SecurityKind, string> = {
   wordpress: 'Out-of-date WordPress', https: 'No HTTPS', certificate: 'Certificate error', hidden_spam: 'Spam / hacked content',
-  redirect_script: 'Spam / hacked content', down: 'Site down', google_warning: 'Google warning',
+  redirect_script: 'Spam / hacked content', google_warning: 'Google warning',
 };
-export function isSecurityFinding(f: SiteRiskFinding): boolean {
+/** `checkedAt` = when the check ran (site_risk_at); the WordPress rule counts years from it. */
+export function isSecurityFinding(f: SiteRiskFinding, checkedAt: string = new Date().toISOString(), wpVersion?: string | null): boolean {
   switch (f.kind) {
-    case 'wordpress': return f.level === 'high' || f.level === 'medium';
+    case 'wordpress': {
+      const v = /WordPress\s+([0-9]+(?:\.[0-9]+)*)/i.exec(f.text)?.[1] ?? wpVersion ?? null;
+      const latest = /current version is ([0-9]+(?:\.[0-9]+)*)/i.exec(f.text)?.[1] ?? null;
+      return !!v && !!latest && wpMajorBehind(v, latest, checkedAt);
+    }
     case 'https': return f.id === 'no-https';
-    case 'certificate': case 'hidden_spam': case 'redirect_script': case 'google_warning': case 'down': return true;
+    case 'certificate': case 'hidden_spam': case 'redirect_script': case 'google_warning': return true;
     default: return false;
   }
 }
-/** Stored findings split into the real security ones and everything else (SEO / content / speed / hygiene). */
+/** Stored findings split into the real security ones and everything else (SEO / content / speed / hygiene / site down). */
 export function splitFindings(risk: StoredSiteRisk | null | undefined): { security: SiteRiskFinding[]; other: SiteRiskFinding[] } {
   const all: SiteRiskFinding[] = risk?.site_risk_findings?.findings ?? [];
-  return { security: all.filter(isSecurityFinding), other: all.filter((f) => !isSecurityFinding(f)) };
+  const at = risk?.site_risk_at ?? new Date().toISOString();
+  const wpv = risk?.site_risk_findings?.wordpress?.version ?? null;
+  const isSec = (f: SiteRiskFinding) => isSecurityFinding(f, at, wpv);
+  return { security: all.filter(isSec), other: all.filter((f) => !isSec(f)) };
 }
 export function securityFindingState(risk: StoredSiteRisk | null | undefined): 'yes' | 'no' | 'unknown' {
   if (!risk?.site_risk || !risk.site_risk_findings) return 'unknown';
@@ -89,4 +99,13 @@ export function securityFindingMatches(risk: StoredSiteRisk | null | undefined, 
 /** Short labels of the security problems found (de-duplicated), for the panel's one-line summary. */
 export function securityLabels(risk: StoredSiteRisk | null | undefined): string[] {
   return [...new Set(splitFindings(risk).security.map((f) => SECURITY_KIND_LABELS[f.kind as SecurityKind]).filter(Boolean))];
+}
+/** SITE DOWN is its own filter: the site did not answer / showed a server error when checked (can be a passing blip, so never inside Security finding). */
+export function siteDownState(risk: StoredSiteRisk | null | undefined): 'yes' | 'no' | 'unknown' {
+  if (!risk?.site_risk || !risk.site_risk_findings) return 'unknown';
+  return (risk.site_risk_findings.findings ?? []).some((f) => f.kind === 'down') ? 'yes' : 'no';
+}
+export function siteDownMatches(risk: StoredSiteRisk | null | undefined, f: YesNoFilter): boolean {
+  if (f === 'all') return true;
+  return siteDownState(risk) === f;
 }

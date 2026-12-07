@@ -7,15 +7,17 @@ import type { YesNoFilter } from '@/lib/secureSites';
    (pick the same again to clear). */
 interface Props {
   sec: YesNoFilter; setSec: (v: YesNoFilter) => void;
+  down: YesNoFilter; setDown: (v: YesNoFilter) => void;
   wp: YesNoFilter; setWp: (v: YesNoFilter) => void;
   mobile: YesNoFilter; setMobile: (v: YesNoFilter) => void;
   ltdOnly: boolean; setLtdOnly: (v: boolean) => void;
   onChange?: () => void;
 }
 
-export function SecureSitesFilters({ sec, setSec, wp, setWp, mobile, setMobile, ltdOnly, setLtdOnly, onChange }: Props) {
+export function SecureSitesFilters({ sec, setSec, down, setDown, wp, setWp, mobile, setMobile, ltdOnly, setLtdOnly, onChange }: Props) {
   const groups: { k: string; label: string; cur: YesNoFilter; set: (v: YesNoFilter) => void }[] = [
     { k: 'sec', label: 'Security finding', cur: sec, set: setSec },
+    { k: 'down', label: 'Site down', cur: down, set: setDown },
     { k: 'wp', label: 'WordPress site', cur: wp, set: setWp },
     { k: 'mobile', label: 'UK mobile (07)', cur: mobile, set: setMobile },
   ];

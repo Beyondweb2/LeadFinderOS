@@ -8,7 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
-import { plainFindings, securityFindingState, securityLabels, splitFindings } from '@/lib/secureSites';
+import { plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -130,6 +130,7 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
       <p className={cn('text-sm font-semibold', hasSecurity ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400')} data-testid="security-finding-state" data-state={hasSecurity ? 'yes' : 'no'}>
         Security finding: {hasSecurity ? 'Yes' : 'No'}{hasSecurity && <span className="ml-1.5 font-normal text-foreground/80">({securityLabels(risk).join(', ')})</span>}
       </p>
+      <p className="text-sm text-muted-foreground" data-testid="site-down-state" data-state={siteDownState(risk)}>Site down: {siteDownState(risk) === 'yes' ? 'Yes (did not answer when we checked)' : 'No'}</p>
       {plain.lines.length > 0 && (
         <div className="rounded-md border border-border/60 bg-muted/30 p-2" data-testid="site-risk-plain">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">In plain English</p>

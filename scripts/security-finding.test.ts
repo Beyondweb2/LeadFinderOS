@@ -1,34 +1,38 @@
 /* Security finding filter (2026-12-07, feat/security-finding-filter): Yes only for a REAL security problem, never SEO / speed / hygiene. */
 import { readFileSync } from "node:fs";
-import { isSecurityFinding, securityFindingMatches, securityFindingState, securityLabels, splitFindings } from "../src/lib/secureSites.ts";
+import { isSecurityFinding, siteDownMatches, siteDownState, securityFindingMatches, securityFindingState, securityLabels, splitFindings } from "../src/lib/secureSites.ts";
 
 let f = 0;
 const ok = (c: boolean, l: string) => { if (!c) f++; console.log(`${c ? "PASS" : "FAIL"} ${l}`); };
 
-const F = (id: string, kind: string, level: string) => ({ id, kind, level, text: id, evidence: "e" });
-const risk = (findings: ReturnType<typeof F>[], level = "high") => ({ site_risk: level, site_risk_findings: { version: 1, findings, wordpress: null } }) as never;
+const F = (id: string, kind: string, level: string, text = id) => ({ id, kind, level, text, evidence: "e" });
+const WP = (have: string, level = "high") => F("wp-core", "wordpress", level, `The site is running WordPress ${have}; the current version is 7.1.5.`);
+const risk = (findings: ReturnType<typeof F>[], level = "high") => ({ site_risk: level, site_risk_at: "2026-12-07T12:00:00Z", site_risk_findings: { version: 1, findings, wordpress: null } }) as never;
 
 /* each real security kind counts */
-ok(securityFindingState(risk([F("wp-core", "wordpress", "high")])) === "yes", "WordPress several releases behind = security");
-ok(securityFindingState(risk([F("wp-core", "wordpress", "medium")], "medium")) === "yes", "WordPress a few releases behind = security");
+ok(securityFindingState(risk([WP("6.0.1")])) === "yes" && securityFindingState(risk([WP("5.8")])) === "yes", "WordPress a major version behind AND 3+ years old = security");
+/* the 11 leads Paul named: 6.8.13 / 7.0.9 beside 7.1.5 are high / medium in the stored level but NOT said by the page rule */
+ok(securityFindingState(risk([WP("6.8.13")])) === "no" && securityFindingState(risk([WP("7.0.9", "medium")], "medium")) === "no" && securityFindingState(risk([WP("6.9.4")])) === "no", "recent WordPress (6.8 / 6.9 / 7.0) is NOT security, whatever the stored level says");
 ok(securityFindingState(risk([F("no-https", "https", "high")])) === "yes", "no HTTPS = security");
 ok(securityFindingState(risk([F("certificate", "certificate", "high")])) === "yes", "certificate error = security");
 ok(securityFindingState(risk([F("hidden-spam", "hidden_spam", "high")])) === "yes" && securityFindingState(risk([F("redirect", "redirect_script", "high")])) === "yes", "spam / hacked content = security");
-ok(securityFindingState(risk([F("down", "down", "medium")], "medium")) === "yes", "site down = security");
+ok(securityFindingState(risk([F("down", "down", "medium")], "medium")) === "no", "site down is NOT inside Security finding");
+ok(siteDownState(risk([F("down", "down", "medium")], "medium")) === "yes" && siteDownMatches(risk([F("down", "down", "medium")], "medium"), "yes") && !siteDownMatches(risk([F("down", "down", "medium")], "medium"), "no") && siteDownState(risk([F("slow", "slow", "medium")], "medium")) === "no" && siteDownState(null) === "unknown", "Site down is its own Yes / No filter");
 ok(securityFindingState(risk([F("google-warning", "google_warning", "high")])) === "yes", "Web Risk flag = security");
 
 /* SEO / content / hygiene never count, even when they push the pill to medium or high */
 ok(securityFindingState(risk([F("slow", "slow", "medium")], "medium")) === "no", "slow page is not security");
 ok(securityFindingState(risk([F("headers", "headers", "low")], "low")) === "no", "missing headers are not security");
 ok(securityFindingState(risk([F("plugin-a", "plugin", "medium")], "medium")) === "no", "an old plugin on its own is not counted");
-ok(securityFindingState(risk([F("wp-core", "wordpress", "low")], "low")) === "no", "WordPress one patch behind is not said");
+ok(securityFindingState(risk([WP("7.1.0", "low")], "low")) === "no", "WordPress one patch behind is not said");
+ok(!isSecurityFinding(WP("6.8.13"), "2026-12-07T12:00:00Z") && isSecurityFinding(WP("6.0.1"), "2026-12-07T12:00:00Z") && !isSecurityFinding(WP("6.0.1"), "2023-01-01T00:00:00Z"), "the years are counted from the check date");
 ok(securityFindingState(risk([F("http-no-redirect", "https", "medium")], "medium")) === "no", "http without redirect (https works) is not 'no HTTPS'");
 ok(!isSecurityFinding(F("x", "mystery", "high")), "an unknown kind is not counted");
 
 /* split + labels + filter */
-const mixed = risk([F("no-https", "https", "high"), F("hidden-spam", "hidden_spam", "high"), F("redirect", "redirect_script", "high"), F("slow", "slow", "medium"), F("headers", "headers", "low")]);
+const mixed = risk([F("no-https", "https", "high"), F("hidden-spam", "hidden_spam", "high"), F("redirect", "redirect_script", "high"), F("slow", "slow", "medium"), F("headers", "headers", "low"), F("down", "down", "medium")]);
 const s = splitFindings(mixed);
-ok(s.security.length === 3 && s.other.length === 2, "the panel split: 3 security, 2 other");
+ok(s.security.length === 3 && s.other.length === 3, "the panel split: 3 security, 3 other (slow, headers, down)");
 ok(securityLabels(mixed).join("|") === "No HTTPS|Spam / hacked content", "labels de-duplicated (spam and redirect read the same)");
 ok(securityFindingMatches(mixed, "yes") && !securityFindingMatches(mixed, "no") && securityFindingMatches(mixed, "all"), "Yes keeps it, No drops it");
 const clean = risk([F("slow", "slow", "medium")], "medium");
@@ -40,7 +44,7 @@ ok(securityFindingState({ site_risk: "low", site_risk_findings: null } as never)
 const table = readFileSync(new URL("../src/components/OutreachTable.tsx", import.meta.url), "utf8");
 ok(/securityFindingMatches\(crawlByLeadId\.get\(lead\.id\)\?\.siteRisk, secFilter\)/.test(table) && /isYesNoFilter\(parsed\.secFilter\)/.test(table) && /setSecFilter\('all'\)/.test(table), "Outreach filters, remembers and clears the security filter");
 const panel = readFileSync(new URL("../src/components/SiteRiskBadge.tsx", import.meta.url), "utf8");
-ok(/data-testid="security-finding-state"/.test(panel) && /site-risk-security/.test(panel) && /site-risk-other/.test(panel), "lead panel shows the Yes/No and the split");
+ok(/data-testid="site-down-state"/.test(panel) && /siteDownMatches[(]crawlByLeadId/.test(table) && /data-testid="security-finding-state"/.test(panel) && /site-risk-security/.test(panel) && /site-risk-other/.test(panel), "lead panel shows the Yes/No and the split");
 
 /* server-side scan: bounded, internal door only, sends nothing */
 const fn = readFileSync(new URL("../supabase/functions/site-risk-backfill/index.ts", import.meta.url), "utf8");

@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-07-security-finding-fix', date: '2026-12-07', title: 'Security finding fixed: recent WordPress no longer counts, Site down is its own filter', audience: 'admin',
+    body: 'Security finding: Yes now means only: no HTTPS, a certificate error, spam or hacked content, a Google warning, or WordPress a full major version behind and over 3 years old. Recent WordPress (6.8, 6.9, 7.0) no longer counts. Site down moved to its own Site down: Yes / No filter.',
+    report: {
+      added: ['Site down: Yes / No filter (Secure sites), and a Site down line in the lead panel.'],
+      changed: ['Security finding uses the same WordPress rule as the website check page, so sites with only SEO or speed notes drop out of Yes.'],
+      removed: ['Site down no longer counts as a security finding.'],
+      effect: 'The Yes list is shorter and cleaner: each lead in it has a security problem you can say to the owner.',
+    } },
   { id: '2026-12-07-security-finding', date: '2026-12-07', title: 'Security finding filter in Outreach, and the lead panel splits security from SEO', audience: 'admin',
     body: 'Outreach has a new Security finding: Yes / No filter. Yes only when the site risk includes a real security problem: out-of-date WordPress, no HTTPS, a certificate error, spam or hacked content, the site down, or a Google warning. Slow pages, missing headers and old plugins no longer count. The lead panel shows the same split.',
     report: {

@@ -137,7 +137,7 @@ import { SocialLinks, findSocialsForLeads, SOCIAL_BULK_MAX } from './SocialLinks
 import { CrawlCheckButton } from './CrawlCheckButton';
 import { SiteScorePill, type SiteIssueLine } from './SiteScoreBadge';
 import { SiteRiskPill } from './SiteRiskBadge';
-import { isLtdOrLlpLead, isYesNoFilter, ukMobileMatches, securityFindingMatches, wordPressMatches, type YesNoFilter } from '@/lib/secureSites';
+import { isLtdOrLlpLead, isYesNoFilter, ukMobileMatches, securityFindingMatches, siteDownMatches, wordPressMatches, type YesNoFilter } from '@/lib/secureSites';
 import { SecureSitesFilters } from './SecureSitesFilters';
 import { useStoredCompanyTypes } from '@/hooks/useStoredCompanyTypes';
 import { siteRiskMatches, SITE_RISK_FILTER_LABELS, type SiteRiskFilter } from '@/lib/siteRisk';
@@ -594,6 +594,7 @@ export function OutreachTable({
   const [riskFilter, setRiskFilter] = useState<SiteRiskFilter>('all');
   /* Secure sites (2026-12-07, src/lib/secureSites.ts): WordPress yes/no, UK mobile (07) yes/no, Ltd / LLP only. View filters only: nothing is skipped and no send changes. */
   const [secFilter, setSecFilter] = useState<YesNoFilter>('all');
+  const [downFilter, setDownFilter] = useState<YesNoFilter>('all');
   const [wpFilter, setWpFilter] = useState<YesNoFilter>('all');
   const [mobileFilter, setMobileFilter] = useState<YesNoFilter>('all');
   const [ltdOnly, setLtdOnly] = useState(false);
@@ -883,6 +884,7 @@ export function OutreachTable({
     if (typeof parsed.sigFacebook === 'boolean') setSigFacebook(parsed.sigFacebook);
     if (typeof parsed.sigInstagram === 'boolean') setSigInstagram(parsed.sigInstagram);
     if (isYesNoFilter(parsed.secFilter)) setSecFilter(parsed.secFilter);
+    if (isYesNoFilter(parsed.downFilter)) setDownFilter(parsed.downFilter);
     if (isYesNoFilter(parsed.wpFilter)) setWpFilter(parsed.wpFilter);
     if (isYesNoFilter(parsed.mobileFilter)) setMobileFilter(parsed.mobileFilter);
     if (typeof parsed.ltdOnly === 'boolean') setLtdOnly(parsed.ltdOnly);
@@ -933,6 +935,7 @@ export function OutreachTable({
       siteGroup,
       riskFilter,
       secFilter,
+      downFilter,
       wpFilter,
       mobileFilter,
       ltdOnly,
@@ -942,7 +945,7 @@ export function OutreachTable({
       sortDirection,
       currentPage,
     });
-  }, [tableStateKey, searchQuery, locationFilter, statusFilter, naWhen, naKind, trackedOnly, hideNoWhatsApp, hideNotInterested, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, wpFilter, mobileFilter, ltdOnly, oppGroup, oppCriticalOnly, sortField, sortDirection, currentPage]);
+  }, [tableStateKey, searchQuery, locationFilter, statusFilter, naWhen, naKind, trackedOnly, hideNoWhatsApp, hideNotInterested, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, oppGroup, oppCriticalOnly, sortField, sortDirection, currentPage]);
 
   // Apply optimistic updates to leads for rendering
   const leadsWithOptimistic = useMemo(() => {
@@ -2277,6 +2280,7 @@ export function OutreachTable({
     if (siteGroup !== 'all') result = result.filter((lead) => siteScoreGroupOf(siteView(lead)) === siteGroup);
     if (riskFilter !== 'all') result = result.filter((lead) => siteRiskMatches(crawlByLeadId.get(lead.id)?.siteRisk, riskFilter));
     if (secFilter !== 'all') result = result.filter((lead) => securityFindingMatches(crawlByLeadId.get(lead.id)?.siteRisk, secFilter));
+    if (downFilter !== 'all') result = result.filter((lead) => siteDownMatches(crawlByLeadId.get(lead.id)?.siteRisk, downFilter));
     if (wpFilter !== 'all') result = result.filter((lead) => wordPressMatches(crawlByLeadId.get(lead.id)?.siteRisk, wpFilter));
     if (mobileFilter !== 'all') result = result.filter((lead) => ukMobileMatches(lead.phone, mobileFilter));
     if (ltdOnly) result = result.filter((lead) => isLtdOrLlpLead(lead as { id: string; address?: string | null; place_id?: string | null }, storedCompanyTypes.rows));
@@ -2331,7 +2335,7 @@ export function OutreachTable({
 
     /* Mobile / landline leads first, then freephone-only, then no number, then (shown) can't-call — the chosen sort kept within each. */
     return sortByCallable(result, callOfLead);
-  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, wpFilter, mobileFilter, ltdOnly, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
+  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
   /* How many leads the "we can't call" line hides: counted on the list with every OTHER filter applied. */
   const cantCallCount = useMemo(() => showCantCall ? filteredAndSortedLeads.filter((l) => callOfLead(l).status === 'cannot').length : cantCallHidden(), [showCantCall, filteredAndSortedLeads, callOfLead]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3143,7 +3147,7 @@ export function OutreachTable({
                 (unchanged); the trigger shows the active count. */}
             {(() => {
               const activeFilterCount =
-                [hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, archiveView === 'archived', siteGroup !== 'all', riskFilter !== 'all', secFilter !== 'all', wpFilter !== 'all', mobileFilter !== 'all', ltdOnly, oppGroup !== 'all', oppCriticalOnly].filter(Boolean).length;
+                [hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, archiveView === 'archived', siteGroup !== 'all', riskFilter !== 'all', secFilter !== 'all', downFilter !== 'all', wpFilter !== 'all', mobileFilter !== 'all', ltdOnly, oppGroup !== 'all', oppCriticalOnly].filter(Boolean).length;
               const toggle = (setter: (updater: (prev: boolean) => boolean) => void) => () => {
                 setter((v) => !v);
                 setCurrentPage(1);
@@ -3152,7 +3156,7 @@ export function OutreachTable({
                 setHasEmail(false); setHasInstagram(false); setHasFacebook(false); setHasWhatsApp(false);
                 setHideNoWhatsApp(false); setHideNotInterested(false);
                 setSigWebsite(false); setSigNoWebsite(false); setSigFacebook(false); setSigInstagram(false);
-                setShowArchived(false); setSiteGroup('all'); setRiskFilter('all'); setSecFilter('all'); setWpFilter('all'); setMobileFilter('all'); setLtdOnly(false); setOppGroup('all'); setOppCriticalOnly(false);
+                setShowArchived(false); setSiteGroup('all'); setRiskFilter('all'); setSecFilter('all'); setDownFilter('all'); setWpFilter('all'); setMobileFilter('all'); setLtdOnly(false); setOppGroup('all'); setOppCriticalOnly(false);
                 setCurrentPage(1);
               };
               return (
@@ -3255,7 +3259,7 @@ export function OutreachTable({
                       </DropdownMenuCheckboxItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <SecureSitesFilters sec={secFilter} setSec={setSecFilter} wp={wpFilter} setWp={setWpFilter} mobile={mobileFilter} setMobile={setMobileFilter} ltdOnly={ltdOnly} setLtdOnly={setLtdOnly} onChange={() => setCurrentPage(1)} />
+                    <SecureSitesFilters sec={secFilter} setSec={setSecFilter} down={downFilter} setDown={setDownFilter} wp={wpFilter} setWp={setWpFilter} mobile={mobileFilter} setMobile={setMobileFilter} ltdOnly={ltdOnly} setLtdOnly={setLtdOnly} onChange={() => setCurrentPage(1)} />
                     {activeFilterCount > 0 && (
                       <>
                         <DropdownMenuSeparator />
@@ -3268,7 +3272,7 @@ export function OutreachTable({
                 </DropdownMenu>
               );
             })()}
-            {(hasEmail || hasInstagram || hasFacebook || hasWhatsApp || hideNoWhatsApp || hideNotInterested || sigWebsite || sigNoWebsite || sigFacebook || sigInstagram || siteGroup !== 'all' || riskFilter !== 'all' || secFilter !== 'all' || wpFilter !== 'all' || mobileFilter !== 'all' || ltdOnly || oppGroup !== 'all' || oppCriticalOnly) && (
+            {(hasEmail || hasInstagram || hasFacebook || hasWhatsApp || hideNoWhatsApp || hideNotInterested || sigWebsite || sigNoWebsite || sigFacebook || sigInstagram || siteGroup !== 'all' || riskFilter !== 'all' || secFilter !== 'all' || downFilter !== 'all' || wpFilter !== 'all' || mobileFilter !== 'all' || ltdOnly || oppGroup !== 'all' || oppCriticalOnly) && (
               <span className="self-center text-xs text-muted-foreground whitespace-nowrap" title="Leads matching all active filters">
                 {filteredAndSortedLeads.length} match
               </span>
