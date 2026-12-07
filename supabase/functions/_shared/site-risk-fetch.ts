@@ -126,9 +126,11 @@ function intermediatesClient(): unknown | null {
   return interClient;
 }
 
+/** The probes only need the status and the first few KB (a challenge page says so up front): never the whole page (the first version read 600 KB per probe and hit the worker memory limit). */
+const PROBE_BYTES = 4_000;
 const CHALLENGE_RE = /just a moment|attention required|are you a robot|captcha|checking your browser/i;
 
-async function getWith(url: string, timeoutMs: number, client: unknown | null, redirect: RequestRedirect = "follow"): Promise<{ res: Response | null; error: string | null; html: string; ms: number }> {
+async function getWith(url: string, timeoutMs: number, client: unknown | null, redirect: RequestRedirect = "follow", maxBytes = 600_000): Promise<{ res: Response | null; error: string | null; html: string; ms: number }> {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), timeoutMs);
   const began = Date.now();
@@ -139,7 +141,7 @@ async function getWith(url: string, timeoutMs: number, client: unknown | null, r
     let html = "";
     if (res.body) {
       const reader = res.body.getReader(); const dec = new TextDecoder("utf-8", { fatal: false }); let total = 0;
-      try { while (total < 600_000) { const { done, value } = await reader.read(); if (done) break; if (value) { total += value.byteLength; html += dec.decode(value, { stream: true }); } } } catch { /* keep what we have */ }
+      try { while (total < maxBytes) { const { done, value } = await reader.read(); if (done) break; if (value) { total += value.byteLength; html += dec.decode(value, { stream: true }); } } } catch { /* keep what we have */ }
       try { await reader.cancel(); } catch { /* closed */ }
     }
     return { res, error: null, html, ms: Date.now() - began };
@@ -158,10 +160,10 @@ function isErrorPage(res: Response, html: string): boolean {
 
 /** What a browser meets at this https address: a page, an error page, a certificate warning, or nothing. */
 export async function probeHttps(httpsUrl: string): Promise<HttpsState> {
-  let r = await getWith(httpsUrl, 8_000, null);
+  let r = await getWith(httpsUrl, 8_000, null, "follow", PROBE_BYTES);
   if (!r.res && certProblemOf(r.error) === "untrusted") {
     const client = intermediatesClient();
-    if (client) { const again = await getWith(httpsUrl, 8_000, client); if (again.res || again.error !== r.error) r = again; }
+    if (client) { const again = await getWith(httpsUrl, 8_000, client, "follow", PROBE_BYTES); if (again.res || again.error !== r.error) r = again; }
   }
   if (r.res) return isErrorPage(r.res, r.html) ? "error_page" : "ok";
   const problem = certProblemOf(r.error);
@@ -181,7 +183,7 @@ async function readHomeViaIntermediates(url: string): Promise<HomeReadForRisk | 
 
 /** When https failed to connect: does plain http answer, and with a page or an error page? (One ordinary GET of the homepage, same honest crawler name.) */
 async function plainHttpAnswers(httpsUrl: string): Promise<{ answered: boolean; errorPage: boolean }> {
-  const r = await getWith(httpsUrl.replace(/^https:/i, "http:"), 6_000, null, "manual");
+  const r = await getWith(httpsUrl.replace(/^https:/i, "http:"), 6_000, null, "manual", PROBE_BYTES);
   if (!r.res) return { answered: false, errorPage: false };
   return { answered: r.res.status > 0, errorPage: isErrorPage(r.res, r.html) };
 }
