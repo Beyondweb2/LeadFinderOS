@@ -36,3 +36,11 @@ Bug: Kingsley Pike (solicitors, Chippenham) showed "Not checked". The check only
 ## Trades added (2026-12-06)
 
 `trades.ts`: Solicitors (aliases solicitor, law firm) and Private clinics (dental clinic, dentist, physio, aesthetics clinic and plurals; bare "clinic" is not an alias). Code list only, no migration.
+
+## Secure sites: website check link without an AI audit (2026-12-07, feat/secure-sites-pipeline)
+
+- **No-audit link.** `lead_crawl_checks.check_code` (8 chars, same alphabet as audit short codes, which are 6, so they never clash). Minted by `lead_check_code(_lead_id)` (migration `20270103090000`, applied 2026-12-07): security definer, admin or `can_work_lead`, only for high / medium site risk, code from `gen_random_uuid()` bytes (not `random()`), EXECUTE revoked from anon (live check: anon gets "permission denied"). `render-audit-report` resolves `/r/<code>-check` before any audit lookup: same refusals (LeadFinderOS host or style, paid, prospect-only), findings from stored site risk only, no AI block, **no open counted** (an open needs an audit id). Audit-based `-check` links unchanged.
+- **Copy website check link** (`SiteRiskBadge.tsx`) uses the audit code when there is one, else mints the lead code on first copy.
+- **Plain English:** `plainFindings()` (`src/lib/secureSites.ts`) in the lead panel and the Outreach pill hover. High / medium lines, plugins folded, low ones only counted.
+- **Outreach filters** (`SecureSitesFilters.tsx`): WordPress yes/no (unchecked site = neither), UK mobile (07) yes/no (`isPlausibleUkMobile`), Ltd / LLP only (STORED Companies House rows via `useStoredCompanyTypes`, never a lookup). Bulk Move to campaign already existed.
+- Live-verified 2026-12-07: Mendip Accountancy (no audit) `/r/hzwe2b64-check?preview=1` showed its real finding; Waterlooville Driving School audit link `/r/yvca4t-check` unchanged; an unknown 8-char code gives "no longer valid" (404). Test: `scripts/secure-sites.test.ts`.
