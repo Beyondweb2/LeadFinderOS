@@ -2,7 +2,8 @@
 // ⛔ PASSIVE: only the homepage a visitor's browser gets (already fetched by crawl-check), plus — when the site runs WordPress —
 // the free public wordpress.org API for "what is the current version" (that call goes to wordpress.org, never to the site).
 // No probing, no login pages, no admin paths, no scanning, no paid calls. A lookup that fails says nothing (null).
-import { assessSiteRisk, readPlugins, readWordPress, SECURITY_HEADER_NAMES, SITE_RISK_MAX_PLUGINS, type SiteRisk, type SiteRiskLatest } from "../../../src/lib/siteRisk.ts";
+import { assessSiteRisk, certProblemOf, httpsStateOfCert, isListingSite, isTlsProtocolError, otherHostOf, readPlugins, readWordPress, SECURITY_HEADER_NAMES, SITE_RISK_MAX_PLUGINS, type HttpsState, type SiteRisk, type SiteRiskLatest } from "../../../src/lib/siteRisk.ts";
+import { SITE_RISK_INTERMEDIATES } from "./site-risk-intermediates.ts";
 import type { WebRiskVerdict } from "../../../src/lib/siteCompromise.ts";
 import { SITE_CHECK_HEADERS } from "../../../src/lib/siteReadIdentity.ts";
 
@@ -108,40 +109,118 @@ export interface HomeReadForRisk {
   url: string; finalUrl: string; responded: boolean; status: number; blocked: boolean; error?: string; html: string; ms: number | null; secHeaders: Record<string, string>;
 }
 
-/** When https failed to connect: does plain http answer? (One ordinary GET of the homepage, same honest crawler name.) */
-async function plainHttpAnswers(httpsUrl: string): Promise<boolean> {
-  const c = new AbortController();
-  const t = setTimeout(() => c.abort(), 6_000);
+/* HOW A BROWSER JUDGES A CERTIFICATE, NOT HOW A STRICT VERIFIER DOES (2026-12-07, fix/site-risk-accuracy).
+   Chrome / Edge / Safari fetch a missing intermediate certificate (AIA); Deno's fetch does not and says "UnknownIssuer". Audit of 88 sites in a real
+   browser: firmusheat.co.uk and one more were flagged "certificate" though the browser shows a padlock. So an UnknownIssuer failure is retried with a client
+   that also trusts the intermediates in site-risk-intermediates.ts. Only the intermediates are trusted in that retry (it replaces the default roots), so
+   a self-signed or wrongly issued certificate still fails. If this runtime has no createHttpClient the retry is simply not made (nothing worse than before). */
+let interClient: unknown | null | undefined;
+function intermediatesClient(): unknown | null {
+  if (interClient !== undefined) return interClient;
   try {
-    const res = await fetch(httpsUrl.replace(/^https:/i, "http:"), { headers: { ...SITE_CHECK_HEADERS }, redirect: "manual", signal: c.signal });
-    try { await res.body?.cancel(); } catch { /* closed */ }
-    return res.status > 0;
-  } catch { return false; } finally { clearTimeout(t); }
+    // deno-lint-ignore no-explicit-any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const make = (Deno as any).createHttpClient;
+    interClient = typeof make === "function" ? make({ caCerts: SITE_RISK_INTERMEDIATES.map((c) => c.pem) }) : null;
+  } catch (e) { console.error("[site-risk] no intermediates client:", (e as Error).message); interClient = null; }
+  return interClient;
 }
 
-/** When the homepage came over plain http: does the https address of the same site answer? (One ordinary GET, same honest crawler name.) */
-async function httpsAnswers(httpUrl: string): Promise<boolean> {
+const CHALLENGE_RE = /just a moment|attention required|are you a robot|captcha|checking your browser/i;
+
+async function getWith(url: string, timeoutMs: number, client: unknown | null, redirect: RequestRedirect = "follow"): Promise<{ res: Response | null; error: string | null; html: string; ms: number }> {
   const c = new AbortController();
-  const t = setTimeout(() => c.abort(), 8_000);
+  const t = setTimeout(() => c.abort(), timeoutMs);
+  const began = Date.now();
   try {
-    const res = await fetch(httpUrl.replace(/^http:/i, "https:"), { headers: { ...SITE_CHECK_HEADERS }, redirect: "follow", signal: c.signal });
-    try { await res.body?.cancel(); } catch { /* closed */ }
-    return res.status > 0 && res.status < 500;
-  } catch { return false; } finally { clearTimeout(t); }
+    const init: RequestInit & { client?: unknown } = { headers: { ...SITE_CHECK_HEADERS }, redirect, signal: c.signal };
+    if (client) init.client = client;
+    const res = await fetch(url, init);
+    let html = "";
+    if (res.body) {
+      const reader = res.body.getReader(); const dec = new TextDecoder("utf-8", { fatal: false }); let total = 0;
+      try { while (total < 600_000) { const { done, value } = await reader.read(); if (done) break; if (value) { total += value.byteLength; html += dec.decode(value, { stream: true }); } } } catch { /* keep what we have */ }
+      try { await reader.cancel(); } catch { /* closed */ }
+    }
+    return { res, error: null, html, ms: Date.now() - began };
+  } catch (e) {
+    const err = e as Error;
+    return { res: null, error: err?.name === "AbortError" ? "timeout" : String(err?.message ?? e).slice(0, 200), html: "", ms: Date.now() - began };
+  } finally { clearTimeout(t); }
+}
+
+/** An error page: a 5xx, or a plain 403 that is not a bot challenge (a challenge says nothing about the site). */
+function isErrorPage(res: Response, html: string): boolean {
+  if (res.status >= 500) return true;
+  if (res.status === 403) return (res.headers.get("cf-mitigated") || "").toLowerCase() !== "challenge" && !CHALLENGE_RE.test(html.slice(0, 3000));
+  return false;
+}
+
+/** What a browser meets at this https address: a page, an error page, a certificate warning, or nothing. */
+export async function probeHttps(httpsUrl: string): Promise<HttpsState> {
+  let r = await getWith(httpsUrl, 8_000, null);
+  if (!r.res && certProblemOf(r.error) === "untrusted") {
+    const client = intermediatesClient();
+    if (client) { const again = await getWith(httpsUrl, 8_000, client); if (again.res || again.error !== r.error) r = again; }
+  }
+  if (r.res) return isErrorPage(r.res, r.html) ? "error_page" : "ok";
+  const problem = certProblemOf(r.error);
+  return problem ? httpsStateOfCert(problem) : "no_answer";
+}
+
+/** The homepage read again the way a browser would (missing intermediate fetched). null when it still fails or the runtime cannot do it. */
+async function readHomeViaIntermediates(url: string): Promise<HomeReadForRisk | null> {
+  const client = intermediatesClient();
+  if (!client) return null;
+  const r = await getWith(url, 12_000, client);
+  if (!r.res) return null;
+  const res = r.res;
+  const blocked = (res.headers.get("cf-mitigated") || "").toLowerCase() === "challenge" || res.status === 401 || res.status === 403 || res.status === 429 || CHALLENGE_RE.test(r.html.slice(0, 3000));
+  return { url, finalUrl: res.url && /^https?:\/\//i.test(res.url) ? res.url : url, responded: true, status: res.status, blocked, html: r.html, ms: r.ms, secHeaders: securityHeadersOf(res.headers) };
+}
+
+/** When https failed to connect: does plain http answer, and with a page or an error page? (One ordinary GET of the homepage, same honest crawler name.) */
+async function plainHttpAnswers(httpsUrl: string): Promise<{ answered: boolean; errorPage: boolean }> {
+  const r = await getWith(httpsUrl.replace(/^https:/i, "http:"), 6_000, null, "manual");
+  if (!r.res) return { answered: false, errorPage: false };
+  return { answered: r.res.status > 0, errorPage: isErrorPage(r.res, r.html) };
 }
 
 /** Judge a homepage read. Never throws; null only when the rules themselves failed. */
-export async function buildSiteRisk(homeUrl: string, r: HomeReadForRisk, checkedAt = new Date().toISOString()): Promise<SiteRisk | null> {
+export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checkedAt = new Date().toISOString()): Promise<SiteRisk | null> {
   try {
-    const tlsOrRefused = !r.responded && /certificate|cert\b|tls|ssl|handshake|refused|reset|unreachable|econnrefused|connect/i.test(r.error ?? "");
-    const certError = /certificate|cert\b|tls|ssl|handshake|self[- ]signed|expired/i.test(r.error ?? "");
-    const plainHttpAnswered = tlsOrRefused && !certError && /^https:/i.test(homeUrl) ? await plainHttpAnswers(homeUrl) : null;
-    const httpsAnswered = r.responded && /^http:/i.test(r.finalUrl || homeUrl) ? await httpsAnswers(r.finalUrl || homeUrl) : null;
+    /* A listing / directory site is never judged (no extra requests either). */
+    if (isListingSite(homeUrl) || (r0.responded && isListingSite(r0.finalUrl))) {
+      return assessSiteRisk({ homeUrl, finalUrl: r0.finalUrl || homeUrl, responded: r0.responded, status: r0.status, blocked: r0.blocked, error: null, html: "", headers: {}, ms: null, checkedAt });
+    }
+    let r = r0;
+    /* A browser fetches a missing intermediate certificate; so do we, before calling the certificate bad. */
+    if (!r.responded && /^https:/i.test(homeUrl) && certProblemOf(r.error) === "untrusted") {
+      const fixed = await readHomeViaIntermediates(homeUrl);
+      if (fixed) r = fixed;
+    }
+    const certError = !r.responded && certProblemOf(r.error) !== null;
+    const tlsOrRefused = !r.responded && (isTlsProtocolError(r.error) || /refused|reset|unreachable|econnrefused|connect/i.test(r.error ?? ""));
+    const plain = tlsOrRefused && !certError && /^https:/i.test(homeUrl) ? await plainHttpAnswers(homeUrl) : null;
+    const landed = r.finalUrl || homeUrl;
+    /* What a browser meets at the https address of the same host, when the page came over plain http. */
+    const httpsState: HttpsState | null = r.responded && /^http:/i.test(landed) ? await probeHttps(landed.replace(/^http:/i, "https:")) : null;
+    /* BOTH spellings: www and the bare domain have their own certificate coverage. Probe the other one (nothing said when it does not answer). */
+    let otherHost: string | null = null, otherHostState: HttpsState | null = null;
+    if (!r.blocked || certError) {
+      try {
+        const h = new URL(landed).hostname.toLowerCase();
+        otherHost = otherHostOf(h);
+        const st = await probeHttps(`https://${otherHost}/`);
+        otherHostState = st === "no_answer" ? null : st;
+      } catch { /* unreadable host: nothing said */ }
+    }
     const latest = r.responded && !r.blocked ? await latestVersionsFor(r.html) : null;
-    const webRisk = await lookupWebRisk(r.finalUrl || homeUrl);
+    const webRisk = await lookupWebRisk(landed);
     return assessSiteRisk({
-      homeUrl, finalUrl: r.finalUrl || homeUrl, responded: r.responded, status: r.status, blocked: r.blocked, error: r.error ?? null,
-      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered, httpsAnswered, checkedAt, latest, webRisk,
+      homeUrl, finalUrl: landed, responded: r.responded, status: r.status, blocked: r.blocked, error: r.error ?? null,
+      html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered: plain ? plain.answered : null, plainHttpErrorPage: plain ? plain.errorPage : null,
+      httpsState, otherHost, otherHostState, checkedAt, latest, webRisk,
     });
   } catch (e) {
     console.error("[site-risk] failed:", (e as Error).message);

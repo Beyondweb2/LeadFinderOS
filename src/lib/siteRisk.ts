@@ -6,6 +6,7 @@
    Pure — no network. The edge function fetches; this judges. Shared by crawl-check, the deep job and the backfill. */
 
 import { compromiseFindings, googleWarningFinding, type WebRiskVerdict } from './siteCompromise.ts';
+import { classifyLeadWebsite } from './leadWebsiteKind.ts';
 
 export const SITE_RISK_VERSION = 1;
 
@@ -32,6 +33,8 @@ export interface SiteRiskWordPress {
 }
 
 export interface SiteRisk {
+  /** 'directory' = the stored website (or where it redirects) is a listing / directory / booking site, not the business's own: nothing is judged or stored. */
+  skipped?: 'directory';
   version: number;
   level: SiteRiskLevel;
   findings: SiteRiskFinding[];
@@ -60,8 +63,17 @@ export interface SiteRiskInput {
   ms: number | null;
   /** When https failed with a certificate / connection error: did plain http answer? null = not tried. */
   plainHttpAnswered?: boolean | null;
-  /** When the homepage came over plain http: did the https address of the same site answer? null / undefined = not tried (then nothing is said). */
+  /** When the homepage came over plain http: did the https address of the same site answer? null / undefined = not tried (then nothing is said).
+   *  Superseded by httpsState (which tells an error page from a certificate warning from no answer); kept so older callers still work. */
   httpsAnswered?: boolean | null;
+  /** When the homepage came over plain http: what a browser meets at the https address of the same host (see HttpsState). */
+  httpsState?: HttpsState | null;
+  /** When https did not connect and plain http did: did that plain-http page answer with an error page (5xx / 403, not a bot challenge)? */
+  plainHttpErrorPage?: boolean | null;
+  /** The other spelling of the host (www. added or removed): what a browser meets at ITS https address. null / undefined = not tried. */
+  otherHostState?: HttpsState | null;
+  /** Which host that is (e.g. "example.co.uk" when the stored site is www.example.co.uk). */
+  otherHost?: string | null;
   checkedAt: string;
   latest?: SiteRiskLatest | null;
   /** Google Web Risk's verdict on the domain (siteCompromise.ts). undefined / null = the lookup was not run (no key); { threats: [] } = clear. */
@@ -77,6 +89,46 @@ export const SITE_RISK_HEADERS_SAID_AT = 3;
 export const SITE_RISK_MAX_PLUGINS = 8;
 
 export const SITE_RISK_LEVEL_LABELS: Record<SiteRiskLevel, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+
+/* ── what a visitor meets at an https address (2026-12-07, fix/site-risk-accuracy) ──
+   'ok' = a page (any status below 500, bar a plain 403) came over a valid certificate; 'error_page' = the site answered with a 5xx or a 403 (an
+   error page, not a certificate or HTTPS problem); the three cert_* = the browser's full-page security warning; 'no_answer' = nothing on port 443. */
+export type HttpsState = 'ok' | 'error_page' | 'no_answer' | 'cert_expired' | 'cert_name_mismatch' | 'cert_untrusted';
+export type CertProblem = 'expired' | 'name_mismatch' | 'untrusted';
+
+/** Which certificate problem a connection error names (Deno / rustls wording), or null when it is not a certificate error. */
+export function certProblemOf(error: string | null | undefined): CertProblem | null {
+  const e = String(error ?? '');
+  if (/NotValidForName|name mismatch|not valid for name|does not match|hostname mismatch/i.test(e)) return 'name_mismatch';
+  if (/Expired|NotValidYet|has expired|not yet valid/i.test(e)) return 'expired';
+  if (/UnknownIssuer|self[- ]signed|unknown ca|unable to get (?:local )?issuer|invalid peer certificate|certificate|BadSignature|UnsupportedCertVersion|InvalidCertificate/i.test(e)) return 'untrusted';
+  return null;
+}
+/** A TLS failure that is not about the certificate (wrong protocol / cipher, the port does not speak TLS): the site has no usable HTTPS. */
+export const isTlsProtocolError = (error: string | null | undefined): boolean => !certProblemOf(error) && /tls|ssl|handshake|protocol|alert|peer is incompatible|unexpected eof/i.test(String(error ?? ''));
+export const httpsStateOfCert = (p: CertProblem): HttpsState => (p === 'expired' ? 'cert_expired' : p === 'name_mismatch' ? 'cert_name_mismatch' : 'cert_untrusted');
+export const certProblemOfState = (s: HttpsState | null | undefined): CertProblem | null =>
+  s === 'cert_expired' ? 'expired' : s === 'cert_name_mismatch' ? 'name_mismatch' : s === 'cert_untrusted' ? 'untrusted' : null;
+
+const CERT_WORDS: Record<CertProblem, string> = {
+  expired: "The site's security certificate has expired, so visitors' browsers show a full-page security warning",
+  name_mismatch: "The site's security certificate was issued for a different web address, so visitors' browsers show a full-page security warning",
+  untrusted: "The site's security certificate is not trusted, so visitors' browsers show a full-page security warning",
+};
+
+/** The web address "with www" and "without" are two hosts with their own certificate coverage: the other spelling of this host. */
+export function otherHostOf(host: string): string { return /^www\./i.test(host) ? host.replace(/^www\./i, '') : `www.${host}`; }
+
+/* A listing / directory / booking site is never the business's own website (aggregators.ts + leadWebsiteKind.ts), plus the holiday-listing
+   sites those lists do not carry. The risk of such a site says nothing about the business. */
+const EXTRA_LISTING_HOSTS = ['booking.com', 'thebest100hotels.com', 'airbnb.co.uk', 'airbnb.com', 'expedia.co.uk', 'expedia.com', 'hotels.com', 'vrbo.com', 'holidaylettings.co.uk', 'cottages.com', 'sykescottages.co.uk', 'tripadvisor.co.uk'];
+export function isListingSite(url: string | null | undefined): boolean {
+  const raw = String(url ?? '').trim();
+  if (!raw) return false;
+  if (classifyLeadWebsite(raw).source !== 'own_site') return true;
+  const host = hostOf(raw);
+  return EXTRA_LISTING_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
+}
 
 /* ── versions ── */
 
@@ -135,6 +187,7 @@ export function readPlugins(html: string): { slug: string; version: string }[] {
   return [...out].map(([slug, version]) => ({ slug, version }));
 }
 
+function fullHostOf(u: string): string { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } }
 function hostOf(u: string): string { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } }
 const isHttp = (u: string) => /^http:\/\//i.test(u);
 
@@ -165,36 +218,82 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} seconds`;
 
 /** The judgement. A homepage we could not read because the site refused OUR check is not judged for headers, WordPress or speed. */
 export function assessSiteRisk(i: SiteRiskInput): SiteRisk {
+  /* A listing / directory site (stored, or where the stored address redirects) is not the business's own website: nothing is judged. */
+  if (isListingSite(i.homeUrl) || (i.responded && isListingSite(i.finalUrl))) {
+    return { version: SITE_RISK_VERSION, skipped: 'directory', level: 'low', findings: [], wordpress: null, checks: { webRisk: 'not_run' }, checkedAt: i.checkedAt };
+  }
   const findings: SiteRiskFinding[] = [];
   const host = hostOf(i.finalUrl || i.homeUrl) || hostOf(i.homeUrl);
   const readable = i.responded && !i.blocked && i.status > 0 && i.status < 400 && (i.html ?? '').trim().length > 0;
+  const fhost = fullHostOf(i.finalUrl || i.homeUrl) || fullHostOf(i.homeUrl);
+  const stamp = i.checkedAt.slice(0, 16).replace('T', ' ');
+  const addOnce = (f: SiteRiskFinding) => { if (!findings.some((x) => x.id === f.id)) findings.push(f); };
+
+  /* A certificate warning page. If the OTHER spelling of the host (www / bare) has a valid certificate and this one fails only on the NAME,
+     it is a weaker finding of its own ("certificate-www"): one address warns, the other works. */
+  const certFinding = (problem: CertProblem, h: string, detail: string | null) => {
+    const tail = detail ? ` (${detail.replace(/\s+/g, ' ')})` : '';
+    const otherOk = i.otherHostState === 'ok' || i.otherHostState === 'error_page';
+    if (problem === 'name_mismatch' && otherOk) {
+      addOnce({
+        id: 'certificate-www', kind: 'certificate', level: 'medium',
+        text: `The certificate does not cover ${h}, so anyone who uses that address sees a browser security warning (the ${i.otherHost ?? otherHostOf(h)} address works).${tail}`,
+        evidence: `https://${h}/ fails the certificate name check; https://${i.otherHost ?? otherHostOf(h)}/ answers with a valid certificate.`,
+      });
+      return;
+    }
+    addOnce({
+      id: 'certificate', kind: 'certificate', level: 'high',
+      text: `${CERT_WORDS[problem]}${tail}.`,
+      evidence: `Connecting to https://${h}/ failed at the certificate step (${problem === 'expired' ? 'expired' : problem === 'name_mismatch' ? 'wrong name' : 'not trusted'})${detail ? `: ${detail}` : ''}. Checked the way a browser does, including any intermediate certificate the server left out.`,
+    });
+  };
+  const errorPage = (status: number | null, where: string) => addOnce({
+    id: 'error-page', kind: 'down', level: 'medium',
+    text: `The site shows an error page${status ? ` (HTTP ${status})` : ''} when a visitor opens it.`,
+    evidence: `${where} answered with an error page${status ? ` (HTTP ${status})` : ''} at ${stamp} UTC, not a connection or certificate problem.`,
+  });
 
   /* 1 — HTTPS, certificate. */
-  const tlsError = !i.responded && /certificate|cert\b|tls|ssl|handshake|self[- ]signed|expired/i.test(i.error ?? '');
-  if (tlsError) {
+  const certProblem = !i.responded ? certProblemOf(i.error) : null;
+  const tlsProtocol = !i.responded && isTlsProtocolError(i.error);
+  const tlsError = certProblem !== null;
+  const httpsState: HttpsState | null = i.httpsState ?? (i.httpsAnswered === true ? 'ok' : i.httpsAnswered === false ? 'no_answer' : null);
+  if (certProblem) {
     const detail = (String(i.error ?? '').split(/client error \(Connect\):\s*/i).pop() ?? '').slice(0, 160);
-    findings.push({
-      id: 'certificate', kind: 'certificate', level: 'high',
-      text: `The site's security certificate is not valid, so visitors' browsers warn them off (${detail.replace(/\s+/g, ' ')}).`,
-      evidence: `Connecting to https://${host}/ failed at the certificate step: ${detail}`,
-    });
-  } else if (i.responded && isHttp(i.finalUrl) && i.httpsAnswered === false) {
+    certFinding(certProblem, fhost, detail);
+  } else if (i.responded && isHttp(i.finalUrl) && httpsState === 'no_answer') {
     findings.push({
       id: 'no-https', kind: 'https', level: 'high',
       text: 'The site is not on HTTPS, so browsers label it "Not secure".',
-      evidence: `The homepage was served from ${i.finalUrl} (plain http) and https://${host}/ did not answer a normal visit (connection or certificate error).`,
+      evidence: `The homepage was served from ${i.finalUrl} (plain http) and https://${fhost}/ did not answer (no HTTPS on the server).`,
     });
-  } else if (i.responded && isHttp(i.finalUrl) && i.httpsAnswered === true) {
+  } else if (i.responded && isHttp(i.finalUrl) && httpsState === 'ok') {
     findings.push({
       id: 'http-no-redirect', kind: 'https', level: 'medium',
       text: 'Anyone who types the plain http address gets the site without HTTPS, so browsers label it "Not secure".',
-      evidence: `${i.finalUrl} loaded over plain http with no redirect to https, although https://${host}/ also answers.`,
+      evidence: `${i.finalUrl} loaded over plain http with no redirect to https, although https://${fhost}/ also answers.`,
     });
-  } else if (!i.responded && i.plainHttpAnswered === true && /refused|reset|unreachable|econnrefused|connect/i.test(i.error ?? '')) {
-    findings.push({
+  } else if (i.responded && isHttp(i.finalUrl) && httpsState === 'error_page') {
+    errorPage(null, `https://${fhost}/`);
+  } else if (i.responded && isHttp(i.finalUrl) && certProblemOfState(httpsState)) {
+    certFinding(certProblemOfState(httpsState)!, fhost, null);
+  } else if (!i.responded && i.plainHttpAnswered === true && (tlsProtocol || /refused|reset|unreachable|econnrefused|connect/i.test(i.error ?? ''))) {
+    if (i.plainHttpErrorPage) errorPage(null, `http://${fhost}/`);
+    else findings.push({
       id: 'no-https', kind: 'https', level: 'high',
       text: 'The site is not on HTTPS, so browsers label it "Not secure".',
-      evidence: `Nothing answered on https://${host}/ (${String(i.error).slice(0, 120)}) but plain http://${host}/ did.`,
+      evidence: `Nothing usable on https://${fhost}/ (${String(i.error).slice(0, 120)}) but plain http://${fhost}/ did answer.`,
+    });
+  }
+  /* The other spelling of the fhost (www / bare) has a broken certificate while the one we read is fine: its own weaker finding. */
+  const otherProblem = certProblemOfState(i.otherHostState);
+  if (otherProblem && !certProblem && !certProblemOfState(httpsState) && i.responded && !isHttp(i.finalUrl)) {
+    const oh = i.otherHost ?? otherHostOf(fhost);
+    addOnce({
+      id: 'certificate-www', kind: 'certificate', level: 'medium',
+      text: `The certificate does not work for ${oh}, so anyone who uses that address sees a browser security warning (the ${fhost} address works).`,
+      evidence: `https://${oh}/ fails the certificate check (${otherProblem === 'expired' ? 'expired' : otherProblem === 'name_mismatch' ? 'wrong name' : 'not trusted'}); https://${fhost}/ answers with a valid certificate.`,
     });
   }
 
@@ -204,14 +303,16 @@ export function assessSiteRisk(i: SiteRiskInput): SiteRisk {
       findings.push({
         id: 'down', kind: 'down', level: 'medium',
         text: 'The site did not answer when we checked it.',
-        evidence: `No response from ${host} on two tries at ${i.checkedAt.slice(0, 16).replace('T', ' ')} UTC (${String(i.error ?? 'no answer').slice(0, 120)}).`,
+        evidence: `No response from ${host} on two tries at ${stamp} UTC (${String(i.error ?? 'no answer').slice(0, 120)}).`,
       });
     } else if (i.responded && i.status >= 500) {
-      findings.push({
-        id: 'down', kind: 'down', level: 'high',
-        text: `The site was showing a server error (${i.status}) when we checked it.`,
-        evidence: `${host} answered with HTTP ${i.status} at ${i.checkedAt.slice(0, 16).replace('T', ' ')} UTC.`,
-      });
+      const f: SiteRiskFinding = {
+        id: 'error-page', kind: 'down', level: 'high',
+        text: `The site shows an error page (HTTP ${i.status}) when a visitor opens it.`,
+        evidence: `${host} answered with HTTP ${i.status} at ${stamp} UTC.`,
+      };
+      const at = findings.findIndex((x) => x.id === 'error-page');
+      if (at >= 0) findings[at] = f; else findings.push(f);
     }
   }
   if (readable && i.ms != null && i.ms >= SITE_RISK_SLOWISH_MS) {
@@ -300,6 +401,8 @@ export function withWebRisk(stored: SiteRiskStoredFindings | null | undefined, h
 }
 
 export function siteRiskColumns(r: SiteRisk | null): Record<string, unknown> {
+  /* A directory / listing site: no risk is stored for it (and any older one is cleared). */
+  if (r?.skipped) return { site_risk: null, site_risk_findings: null, site_risk_at: r.checkedAt };
   return r
     ? { site_risk: r.level, site_risk_findings: { version: r.version, findings: r.findings, wordpress: r.wordpress, checks: r.checks }, site_risk_at: r.checkedAt }
     : {};

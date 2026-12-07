@@ -8,7 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
-import { plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings } from '@/lib/secureSites';
+import { findingLabel, plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings, visitorLabels } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -28,18 +28,20 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
   const view = siteRiskPillView(risk);
   if (!view) return null;
   const pf = plainFindings(risk);
+  const seen = visitorLabels(risk);
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
         <TooltipTrigger asChild>
           <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[10px] font-semibold', PILL[view.level])}
-            data-testid="site-risk-pill" data-level={view.level} aria-label={`${view.label}. ${view.summary}`}>
+            data-testid="site-risk-pill" data-level={view.level} aria-label={`${view.label}${seen.length ? `. ${seen.join(', ')}` : ''}. ${view.summary}`}>
             <ShieldAlert className="h-3 w-3" aria-hidden />{view.label}
+            {seen.length > 0 && <span className="font-medium opacity-90" data-testid="site-risk-seen">· {seen.join(' · ')}</span>}
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs" data-testid="site-risk-hover">
           {pf.lines.length ? (
-            <ul className="space-y-1">{pf.lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', DOT[l.level])} aria-hidden />{l.text}</li>)}</ul>
+            <ul className="space-y-1">{pf.lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', DOT[l.level])} aria-hidden /><span><span className="font-semibold">{l.label}.</span> {l.text}</span></li>)}</ul>
           ) : view.summary}
           {pf.minor > 0 && pf.lines.length > 0 && <span className="mt-1 block text-muted-foreground">+ {pf.minor} minor note{pf.minor === 1 ? '' : 's'} in the lead panel</span>}
         </TooltipContent>
@@ -101,6 +103,7 @@ function FindingRow({ f }: { f: SiteRiskFinding }) {
     <li className="flex gap-2 text-sm" data-testid="site-risk-finding" data-level={f.level}>
       <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', DOT[f.level])} aria-hidden />
       <span className="min-w-0">
+        <span className="mr-1.5 rounded border border-border/70 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-muted-foreground" data-testid="site-risk-finding-label">{findingLabel(f)}</span>
         <span className="text-foreground">{f.text}</span>
         <details className="text-[12px] text-muted-foreground">
           <summary className="cursor-pointer select-none">Evidence</summary>
@@ -130,13 +133,13 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
       <p className={cn('text-sm font-semibold', hasSecurity ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400')} data-testid="security-finding-state" data-state={hasSecurity ? 'yes' : 'no'}>
         Security finding: {hasSecurity ? 'Yes' : 'No'}{hasSecurity && <span className="ml-1.5 font-normal text-foreground/80">({securityLabels(risk).join(', ')})</span>}
       </p>
-      <p className="text-sm text-muted-foreground" data-testid="site-down-state" data-state={siteDownState(risk)}>Site down: {siteDownState(risk) === 'yes' ? 'Yes (did not answer when we checked)' : 'No'}</p>
+      <p className="text-sm text-muted-foreground" data-testid="site-down-state" data-state={siteDownState(risk)}>Site down: {siteDownState(risk) === 'yes' ? 'Yes (did not answer, or showed an error page, when we checked)' : 'No'}</p>
       {plain.lines.length > 0 && (
         <div className="rounded-md border border-border/60 bg-muted/30 p-2" data-testid="site-risk-plain">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">In plain English</p>
           <ul className="space-y-1">{plain.lines.map((l, i) => (
             <li key={i} className="flex gap-2 text-sm" data-testid="site-risk-plain-line" data-level={l.level}>
-              <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', DOT[l.level])} aria-hidden />{l.text}
+              <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', DOT[l.level])} aria-hidden /><span><span className="font-semibold">{l.label}.</span> {l.text}</span>
             </li>
           ))}</ul>
         </div>

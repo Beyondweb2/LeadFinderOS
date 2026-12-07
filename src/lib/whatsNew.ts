@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-07-site-risk-accuracy', date: '2026-12-07', title: 'Site risk is more accurate: labels show what a visitor sees', audience: 'admin',
+    body: 'Site risk findings now say what a visitor actually meets: Not secure (plain http, no HTTPS), Security warning page (broken, expired or wrong-name certificate) or Error page (the site shows a 5xx or 403). Sites that only leave out a certificate step are no longer flagged, directory and listing sites are skipped, and www and the bare address are both checked.',
+    report: {
+      added: ['Labels on every site-risk finding (panel, Outreach pill and hover): Not secure, Security warning page, Error page.', 'A weaker finding when only one address (www or bare) shows a certificate warning.'],
+      changed: ['Security finding: Yes = Not secure, Security warning page, spam or hacked, Google warning, or old WordPress. An error page or a www-only warning is not a Yes.', 'A server that leaves out its intermediate certificate (browsers show a padlock) is no longer flagged.'],
+      removed: ['Listing and directory sites (Booking.com, Checkatrade and so on) no longer get a site risk.'],
+      effect: 'The Yes list holds fewer false alarms, so each lead in it has a problem you can truthfully tell the owner about.',
+    } },
   { id: '2026-12-07-security-finding-fix', date: '2026-12-07', title: 'Security finding fixed: recent WordPress no longer counts, Site down is its own filter', audience: 'admin',
     body: 'Security finding: Yes now means only: no HTTPS, a certificate error, spam or hacked content, a Google warning, or WordPress a full major version behind and over 3 years old. Recent WordPress (6.8, 6.9, 7.0) no longer counts. Site down moved to its own Site down: Yes / No filter.',
     report: {
