@@ -177,37 +177,28 @@ Deno.serve(async (req) => {
       const batchLimit = Math.max(1, Math.min(SCAN_MAX_LIMIT, Math.floor(Number(sb.limit) || SCAN_LIMIT)));
       const batchesLeft = Math.max(0, Math.min(SCAN_MAX_BATCHES, Math.floor(Number(sb.max_batches) || 2_000)));
       let nextAfter: string | null = null, exhausted = false;
-      const out = { checked: 0, ok: 0, failed: 0, heavy: 0 };
+      const out = { checked: 0, done: 0, failed: 0, heavy: 0 };
+      let ids: string[] = [];
       if (phase === "stored") {
-        let sq = service.from("lead_crawl_checks").select("lead_id, url, site_risk, outreach_leads!inner(id, website, country)")
+        /* Leads that already have a website check but no risk: a quick crawl-check each rewrites the check with its risk (the same call the other phases make). */
+        let sq = service.from("lead_crawl_checks").select("lead_id, outreach_leads!inner(country)")
           .in("outreach_leads.country", UK).is("site_risk", null).order("lead_id", { ascending: true }).limit(batchLimit);
         if (sb.after) sq = sq.gt("lead_id", sb.after);
         const { data: sd, error: se } = await sq;
         if (se) return json({ ok: false, error: "read_failed", detail: se.message }, 500);
-        const srows = (sd ?? []) as unknown as { lead_id: string; url: string | null; outreach_leads: { website?: string | null } | { website?: string | null }[] }[];
-        for (const r of srows) {
-          const lead = Array.isArray(r.outreach_leads) ? r.outreach_leads[0] : r.outreach_leads;
-          const site = lead?.website || r.url;
-          out.checked++;
-          if (!site) { out.failed++; continue; }
-          const homeUrl = crawlStartUrl(/^https?:\/\//i.test(site) ? site : `https://${site}`);
-          const risk = await buildSiteRisk(homeUrl, await readHome(homeUrl));
-          if (!risk) { out.failed++; continue; }
-          if (!dry) { const { error: upErr } = await service.from("lead_crawl_checks").update(siteRiskColumns(risk)).eq("lead_id", r.lead_id); if (upErr) { out.failed++; continue; } }
-          out.ok++;
-          await new Promise((res) => setTimeout(res, PAUSE_MS));
-        }
+        const srows = (sd ?? []) as unknown as { lead_id: string }[];
+        ids = srows.map((r) => r.lead_id);
         exhausted = srows.length < batchLimit;
-        nextAfter = srows.length ? srows[srows.length - 1].lead_id : null;
+        nextAfter = ids.length ? ids[ids.length - 1] : null;
       } else {
         const picked = await pickUnchecked(service, phase, sb.after ?? null, batchLimit);
-        exhausted = picked.exhausted; nextAfter = picked.next_after;
-        if (!dry) {
-          const work = [...picked.ids];
-          const lane = async () => { for (let id = work.shift(); id; id = work.shift()) { out.checked++; const r = await crawlOne(id); out[r === "ok" ? "ok" : r === "heavy" ? "heavy" : "failed"]++; await new Promise((res) => setTimeout(res, SCAN_GAP_MS)); } };
-          await Promise.all([lane(), lane()]);
-        } else out.checked = picked.ids.length;
+        ids = picked.ids; exhausted = picked.exhausted; nextAfter = picked.next_after;
       }
+      if (!dry) {
+        const work = [...ids];
+        const lane = async () => { for (let id = work.shift(); id; id = work.shift()) { out.checked++; const r = await crawlOne(id); out[r === "ok" ? "done" : r === "heavy" ? "heavy" : "failed"]++; await new Promise((res) => setTimeout(res, SCAN_GAP_MS)); } };
+        await Promise.all([lane(), lane()]);
+      } else out.checked = ids.length;
       const nextPhase: ScanPhase | null = exhausted ? NEXT_PHASE[phase] : phase;
       const more = !dry && sb.chain !== false && batchesLeft > 1 && (nextPhase !== null);
       if (more) fireNext({ scan: true, phase: nextPhase, after: exhausted ? null : nextAfter, limit: batchLimit, max_batches: batchesLeft - 1 });
