@@ -189,7 +189,7 @@ async function plainHttpAnswers(httpsUrl: string): Promise<{ answered: boolean; 
 }
 
 /** Judge a homepage read. Never throws; null only when the rules themselves failed. */
-export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checkedAt = new Date().toISOString()): Promise<SiteRisk | null> {
+export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checkedAt = new Date().toISOString(), dbg: string[] = []): Promise<SiteRisk | null> {
   try {
     /* A listing / directory site is never judged (no extra requests either). */
     if (isListingSite(homeUrl) || (r0.responded && isListingSite(r0.finalUrl))) {
@@ -203,13 +203,13 @@ export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checke
     }
     const certError = !r.responded && certProblemOf(r.error) !== null;
     const tlsOrRefused = !r.responded && (isTlsProtocolError(r.error) || /refused|reset|unreachable|econnrefused|connect/i.test(r.error ?? ""));
-    const plain = tlsOrRefused && !certError && /^https:/i.test(homeUrl) ? await plainHttpAnswers(homeUrl) : null;
+    const plain = dbg.includes("noplain") ? null : tlsOrRefused && !certError && /^https:/i.test(homeUrl) ? await plainHttpAnswers(homeUrl) : null;
     const landed = r.finalUrl || homeUrl;
     /* What a browser meets at the https address of the same host, when the page came over plain http. */
-    const httpsState: HttpsState | null = r.responded && /^http:/i.test(landed) ? await probeHttps(landed.replace(/^http:/i, "https:")) : null;
+    const httpsState: HttpsState | null = !dbg.includes("nohttps") && r.responded && /^http:/i.test(landed) ? await probeHttps(landed.replace(/^http:/i, "https:")) : null;
     /* BOTH spellings: www and the bare domain have their own certificate coverage. Probe the other one (nothing said when it does not answer). */
     let otherHost: string | null = null, otherHostState: HttpsState | null = null;
-    if (!r.blocked || certError) {
+    if ((!r.blocked || certError) && !dbg.includes("noother")) {
       try {
         const h = new URL(landed).hostname.toLowerCase();
         otherHost = otherHostOf(h);
@@ -219,8 +219,8 @@ export async function buildSiteRisk(homeUrl: string, r0: HomeReadForRisk, checke
     }
     /* The page a visitor gets is an error page (5xx, or a plain 403 that is not a bot challenge). */
     const homeErrorPage = r.responded && (r.status >= 500 || (r.status === 403 && !CHALLENGE_RE.test((r.html || "").slice(0, 3000))));
-    const latest = r.responded && !r.blocked ? await latestVersionsFor(r.html) : null;
-    const webRisk = await lookupWebRisk(landed);
+    const latest = !dbg.includes("nolatest") && r.responded && !r.blocked ? await latestVersionsFor(r.html) : null;
+    const webRisk = dbg.includes("nowebrisk") ? null : await lookupWebRisk(landed);
     return assessSiteRisk({
       homeUrl, finalUrl: landed, responded: r.responded, status: r.status, blocked: r.blocked, error: r.error ?? null,
       html: r.html, headers: r.secHeaders, ms: r.ms, plainHttpAnswered: plain ? plain.answered : null, plainHttpErrorPage: plain ? plain.errorPage : null, homeErrorPage,

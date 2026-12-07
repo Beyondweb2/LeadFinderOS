@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       const who = await requireAdmin(req, service);
       if (!who.ok) return json(refusalBody(who), who.status);
     }
-    const body = await req.json().catch(() => ({})) as { limit?: number; after?: string | null; dry_run?: boolean; redo?: boolean; google_only?: boolean; lead_ids?: string[] };
+    const body = await req.json().catch(() => ({})) as { limit?: number; after?: string | null; dry_run?: boolean; redo?: boolean; google_only?: boolean; lead_ids?: string[]; dbg?: string[] };
     const dry = body.dry_run === true;
 
     /* GOOGLE-ONLY PASS (2026-12-06): for leads already checked without Google ("not run"), ask Google Web Risk about the domain and merge its
@@ -229,7 +229,7 @@ Deno.serve(async (req) => {
       if (!site) { done.push({ lead_id: r.lead_id, site: "", level: null, findings: 0 }); continue; }
       const homeUrl = crawlStartUrl(/^https?:\/\//i.test(site) ? site : `https://${site}`);
       const home = await readHome(homeUrl);
-      const risk = await buildSiteRisk(homeUrl, home);
+      const risk = await buildSiteRisk(homeUrl, home, undefined, Array.isArray(body.dbg) ? body.dbg.map(String) : []);
       if (!risk) { failed++; continue; }
       if (!dry) {
         const { error: upErr } = await service.from("lead_crawl_checks").update(siteRiskColumns(risk)).eq("lead_id", r.lead_id);
