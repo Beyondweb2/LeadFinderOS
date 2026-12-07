@@ -53,3 +53,40 @@ export function plainFindings(risk: StoredSiteRisk | null | undefined): { lines:
   lines.sort((a, b) => RANK[b.level] - RANK[a.level]);
   return { lines, minor: all.length - keep.length };
 }
+
+/* ── SECURITY FINDING (2026-12-07, feat/security-finding-filter) — a REAL security problem, not an SEO / content note ──
+   "Site risk: high" mixes both: a slow page or a missing header can make it medium/high-ish, and plugin versions are noise. Security finding
+   = Yes only when a stored finding is one of: WordPress core out of date (medium or high — a patch-level gap, level low, is not said),
+   no HTTPS ('no-https' only: plain http with https not answering), a certificate error, hidden spam / redirect scripts (signs of a
+   hack), the site down, or a Google Web Risk flag. NOT counted: slow, missing security headers, outdated plugins, http-without-redirect.
+   A lead we never checked is 'unknown' (in neither Yes nor No). View only — nothing is sent, queued or skipped. */
+export type SecurityKind = 'wordpress' | 'https' | 'certificate' | 'hidden_spam' | 'redirect_script' | 'down' | 'google_warning';
+export const SECURITY_KIND_LABELS: Record<SecurityKind, string> = {
+  wordpress: 'Out-of-date WordPress', https: 'No HTTPS', certificate: 'Certificate error', hidden_spam: 'Spam / hacked content',
+  redirect_script: 'Spam / hacked content', down: 'Site down', google_warning: 'Google warning',
+};
+export function isSecurityFinding(f: SiteRiskFinding): boolean {
+  switch (f.kind) {
+    case 'wordpress': return f.level === 'high' || f.level === 'medium';
+    case 'https': return f.id === 'no-https';
+    case 'certificate': case 'hidden_spam': case 'redirect_script': case 'google_warning': case 'down': return true;
+    default: return false;
+  }
+}
+/** Stored findings split into the real security ones and everything else (SEO / content / speed / hygiene). */
+export function splitFindings(risk: StoredSiteRisk | null | undefined): { security: SiteRiskFinding[]; other: SiteRiskFinding[] } {
+  const all: SiteRiskFinding[] = risk?.site_risk_findings?.findings ?? [];
+  return { security: all.filter(isSecurityFinding), other: all.filter((f) => !isSecurityFinding(f)) };
+}
+export function securityFindingState(risk: StoredSiteRisk | null | undefined): 'yes' | 'no' | 'unknown' {
+  if (!risk?.site_risk || !risk.site_risk_findings) return 'unknown';
+  return splitFindings(risk).security.length ? 'yes' : 'no';
+}
+export function securityFindingMatches(risk: StoredSiteRisk | null | undefined, f: YesNoFilter): boolean {
+  if (f === 'all') return true;
+  return securityFindingState(risk) === f;
+}
+/** Short labels of the security problems found (de-duplicated), for the panel's one-line summary. */
+export function securityLabels(risk: StoredSiteRisk | null | undefined): string[] {
+  return [...new Set(splitFindings(risk).security.map((f) => SECURITY_KIND_LABELS[f.kind as SecurityKind]).filter(Boolean))];
+}

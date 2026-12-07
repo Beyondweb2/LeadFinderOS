@@ -11,6 +11,8 @@ import { buildSiteRisk, lookupWebRisk, securityHeadersOf, webRiskDiagnostic } fr
 import { siteRiskColumns, withWebRisk, type SiteRiskStoredFindings } from "../../../src/lib/siteRisk.ts";
 import { SITE_CHECK_HEADERS, SITE_FETCH_TIMEOUT_MS } from "../../../src/lib/siteReadIdentity.ts";
 import { crawlStartUrl } from "../../../src/lib/crawlUrl.ts";
+import { isPlausibleUkMobile } from "../../../src/lib/smsStatus.ts";
+import { hasCheckableWebsite } from "../../../src/lib/newLeadSiteCheck.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -19,6 +21,75 @@ const corsHeaders = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const DEFAULT_LIMIT = 15, MAX_LIMIT = 25, PAUSE_MS = 1_200, MAX_BYTES = 600_000;
+const UK = ["UK", "GB", "United Kingdom"];
+
+/* SERVER-SIDE SCAN (2026-12-07, feat/security-finding-filter) — `scan: true`. Runs the site-risk check for UK leads that have none, in
+   small batches that CHAIN themselves (the next batch is fired from this one, so no browser tab has to stay open). Three phases, in order:
+   'stored' (leads that already have a website check but no risk), then 'mobile' (UK leads with a 07 mobile and NO website check yet:
+   a quick crawl-check each, which writes the check AND the risk), then 'rest' (the other UK leads with a website and no check).
+   ⛔ Passive and free: crawl-check = one homepage read + wordpress.org's public API (+ Google Web Risk only if its key exists; free to
+   100k calls a month). Sends nothing to anyone. Bounded: `limit` ≤ 8 leads per batch, 2 at a time, `max_batches` (default 2000, hard cap
+   2500) counts down along the chain, and any failed hand-off ends the chain. Resume by sending `{scan:true, phase, after}` from the last reply. */
+const SCAN_LIMIT = 6, SCAN_MAX_LIMIT = 8, SCAN_PAGE = 300, SCAN_MAX_BATCHES = 2_500, SCAN_GAP_MS = 1_500;
+type ScanPhase = "stored" | "mobile" | "rest";
+const NEXT_PHASE: Record<ScanPhase, ScanPhase | null> = { stored: "mobile", mobile: "rest", rest: null };
+
+async function crawlOne(leadId: string): Promise<"ok" | "failed" | "heavy"> {
+  try {
+    const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/crawl-check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}`, "x-internal-job": "1", "x-cron-secret": Deno.env.get("CRON_SECRET") ?? "" },
+      body: JSON.stringify({ lead_id: leadId, requested_from: "site-risk-scan" }),
+    });
+    await res.text().catch(() => "");
+    if (res.ok) return "ok";
+    return [429, 503, 504, 546].includes(res.status) ? "heavy" : "failed";
+  } catch { return "failed"; }
+}
+
+/** Next UK leads with a website and NO stored check, for the phase (mobile or not). Reads outreach_leads by id, pages until `limit` found. */
+// deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function pickUnchecked(service: any, phase: "mobile" | "rest", after: string | null, limit: number): Promise<{ ids: string[]; next_after: string | null; exhausted: boolean }> {
+  const ids: string[] = [];
+  let cursor = after, lastSeen = after;
+  for (let page = 0; page < 6 && ids.length < limit; page++) {
+    let q = service.from("outreach_leads").select("id, website, phone").in("country", UK).not("website", "is", null).neq("website", "").order("id", { ascending: true }).limit(SCAN_PAGE);
+    if (cursor) q = q.gt("id", cursor);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    const leads = (data ?? []) as { id: string; website: string | null; phone: string | null }[];
+    if (!leads.length) return { ids, next_after: null, exhausted: true };
+    const { data: have } = await service.from("lead_crawl_checks").select("lead_id").in("lead_id", leads.map((l) => l.id));
+    const haveSet = new Set(((have ?? []) as { lead_id: string }[]).map((r) => r.lead_id));
+    for (const l of leads) {
+      lastSeen = l.id;
+      if (ids.length >= limit) { lastSeen = ids[ids.length - 1]; break; }
+      if (haveSet.has(l.id) || !hasCheckableWebsite(l.website)) continue;
+      if (isPlausibleUkMobile(l.phone) !== (phase === "mobile")) continue;
+      ids.push(l.id);
+    }
+    if (ids.length >= limit) { lastSeen = ids[ids.length - 1]; return { ids, next_after: lastSeen, exhausted: false }; }
+    cursor = leads[leads.length - 1].id; lastSeen = cursor;
+    if (leads.length < SCAN_PAGE) return { ids, next_after: null, exhausted: true };
+  }
+  return { ids, next_after: lastSeen, exhausted: false };
+}
+
+/** Hand the next batch to a fresh invocation (waitUntil, so this reply is not held). A failed hand-off simply ends the chain. */
+function fireNext(payload: Record<string, unknown>) {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const go = () => fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/site-risk-backfill`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}`, "x-internal-job": "1", "x-cron-secret": Deno.env.get("CRON_SECRET") ?? "" },
+    body: JSON.stringify(payload),
+  }).then((r) => r.text()).catch(() => "");
+  // deno-lint-ignore no-explicit-any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt && typeof rt.waitUntil === "function") rt.waitUntil(new Promise((res) => setTimeout(res, 2_000)).then(go)); else void go();
+}
 
 async function readHome(url: string) {
   const c = new AbortController();
@@ -82,6 +153,65 @@ Deno.serve(async (req) => {
       }
       const lastG = grows.length ? grows[grows.length - 1].lead_id : null;
       return json({ ok: true, google_only: true, dry_run: dry, checked: grows.length, ...counts, ...(counts.no_answer ? { google: webRiskDiagnostic() } : {}), next_after: grows.length >= gLimit ? lastG : null });
+    }
+
+    /* THE STOP SWITCH (migration 20270104090000): {action:"stop"} / {action:"resume"} / {action:"status"}, admin or the internal door.
+       A scan batch reads it before doing anything; stopped, or a row we cannot read, means the batch does nothing and the chain ends. */
+    const act = (body as { action?: string }).action;
+    if (act === "stop" || act === "resume" || act === "status") {
+      if (act !== "status") {
+        const { error: we } = await service.from("site_risk_scan_settings").update({ stopped: act === "stop", updated_at: new Date().toISOString() }).eq("id", true);
+        if (we) return json({ ok: false, error: "write_failed", detail: we.message }, 500);
+      }
+      const { data: st, error: re } = await service.from("site_risk_scan_settings").select("stopped").eq("id", true).maybeSingle();
+      if (re || !st) return json({ ok: false, error: "read_failed", detail: re?.message ?? "no settings row" }, 500);
+      return json({ ok: true, action: act, stopped: st.stopped === true });
+    }
+
+    /* SERVER-SIDE SCAN — see the block at the top. */
+    const sb = body as { scan?: boolean; phase?: ScanPhase; max_batches?: number; chain?: boolean; limit?: number; after?: string | null };
+    if (sb.scan === true) {
+      const { data: gate } = await service.from("site_risk_scan_settings").select("stopped").eq("id", true).maybeSingle();
+      if (!gate || gate.stopped !== false) return json({ ok: true, scan: true, stopped: true, checked: 0, chained: false });
+      const phase: ScanPhase = sb.phase === "mobile" || sb.phase === "rest" ? sb.phase : "stored";
+      const batchLimit = Math.max(1, Math.min(SCAN_MAX_LIMIT, Math.floor(Number(sb.limit) || SCAN_LIMIT)));
+      const batchesLeft = Math.max(0, Math.min(SCAN_MAX_BATCHES, Math.floor(Number(sb.max_batches) || 2_000)));
+      let nextAfter: string | null = null, exhausted = false;
+      const out = { checked: 0, ok: 0, failed: 0, heavy: 0 };
+      if (phase === "stored") {
+        let sq = service.from("lead_crawl_checks").select("lead_id, url, site_risk, outreach_leads!inner(id, website, country)")
+          .in("outreach_leads.country", UK).is("site_risk", null).order("lead_id", { ascending: true }).limit(batchLimit);
+        if (sb.after) sq = sq.gt("lead_id", sb.after);
+        const { data: sd, error: se } = await sq;
+        if (se) return json({ ok: false, error: "read_failed", detail: se.message }, 500);
+        const srows = (sd ?? []) as unknown as { lead_id: string; url: string | null; outreach_leads: { website?: string | null } | { website?: string | null }[] }[];
+        for (const r of srows) {
+          const lead = Array.isArray(r.outreach_leads) ? r.outreach_leads[0] : r.outreach_leads;
+          const site = lead?.website || r.url;
+          out.checked++;
+          if (!site) { out.failed++; continue; }
+          const homeUrl = crawlStartUrl(/^https?:\/\//i.test(site) ? site : `https://${site}`);
+          const risk = await buildSiteRisk(homeUrl, await readHome(homeUrl));
+          if (!risk) { out.failed++; continue; }
+          if (!dry) { const { error: upErr } = await service.from("lead_crawl_checks").update(siteRiskColumns(risk)).eq("lead_id", r.lead_id); if (upErr) { out.failed++; continue; } }
+          out.ok++;
+          await new Promise((res) => setTimeout(res, PAUSE_MS));
+        }
+        exhausted = srows.length < batchLimit;
+        nextAfter = srows.length ? srows[srows.length - 1].lead_id : null;
+      } else {
+        const picked = await pickUnchecked(service, phase, sb.after ?? null, batchLimit);
+        exhausted = picked.exhausted; nextAfter = picked.next_after;
+        if (!dry) {
+          const work = [...picked.ids];
+          const lane = async () => { for (let id = work.shift(); id; id = work.shift()) { out.checked++; const r = await crawlOne(id); out[r === "ok" ? "ok" : r === "heavy" ? "heavy" : "failed"]++; await new Promise((res) => setTimeout(res, SCAN_GAP_MS)); } };
+          await Promise.all([lane(), lane()]);
+        } else out.checked = picked.ids.length;
+      }
+      const nextPhase: ScanPhase | null = exhausted ? NEXT_PHASE[phase] : phase;
+      const more = !dry && sb.chain !== false && batchesLeft > 1 && (nextPhase !== null);
+      if (more) fireNext({ scan: true, phase: nextPhase, after: exhausted ? null : nextAfter, limit: batchLimit, max_batches: batchesLeft - 1 });
+      return json({ ok: true, scan: true, dry_run: dry, phase, ...out, next_phase: nextPhase, next_after: exhausted ? null : nextAfter, chained: more, batches_left: batchesLeft - 1 });
     }
 
     const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(Number(body.limit) || DEFAULT_LIMIT)));

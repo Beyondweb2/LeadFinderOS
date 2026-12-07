@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-07-security-finding', date: '2026-12-07', title: 'Security finding filter in Outreach, and the lead panel splits security from SEO', audience: 'admin',
+    body: 'Outreach has a new Security finding: Yes / No filter. Yes only when the site risk includes a real security problem: out-of-date WordPress, no HTTPS, a certificate error, spam or hacked content, the site down, or a Google warning. Slow pages, missing headers and old plugins no longer count. The lead panel shows the same split.',
+    report: {
+      added: ['Security finding: Yes / No in the Outreach Filters menu (Secure sites).', 'The lead panel says Security finding: Yes or No, and lists security problems apart from SEO / speed notes.'],
+      changed: ['High site risk can come from SEO or speed notes; the new filter ignores those and looks only at security problems.'],
+      removed: [],
+      effect: 'You can list only the businesses with a real security problem, without SEO-only sites mixed in. It changes what you see, never what is sent.',
+    } },
   { id: '2026-12-07-secure-sites', date: '2026-12-07', title: 'Website check link without an AI audit, site risk in plain English, and Secure sites filters', audience: 'admin',
     body: 'A lead with high or medium site risk can now get its website check link without running an AI audit first: Copy website check link makes one (the page shows the security findings only). The lead panel shows the findings in plain English, and hovering the Site risk pill in Outreach lists them. The Outreach Filters menu has WordPress site (yes / no), UK mobile (07) (yes / no) and Company type: Ltd / LLP only.',
     report: {
