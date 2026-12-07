@@ -8,6 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
+import { plainFindings } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -26,6 +27,7 @@ const DOT: Record<SiteRiskLevel, string> = { high: 'bg-red-500', medium: 'bg-amb
 export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined }) {
   const view = siteRiskPillView(risk);
   if (!view) return null;
+  const pf = plainFindings(risk);
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
@@ -35,7 +37,12 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
             <ShieldAlert className="h-3 w-3" aria-hidden />{view.label}
           </span>
         </TooltipTrigger>
-        <TooltipContent className="max-w-xs text-xs">{view.summary}</TooltipContent>
+        <TooltipContent className="max-w-xs text-xs" data-testid="site-risk-hover">
+          {pf.lines.length ? (
+            <ul className="space-y-1">{pf.lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', DOT[l.level])} aria-hidden />{l.text}</li>)}</ul>
+          ) : view.summary}
+          {pf.minor > 0 && pf.lines.length > 0 && <span className="mt-1 block text-muted-foreground">+ {pf.minor} minor note{pf.minor === 1 ? '' : 's'} in the lead panel</span>}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );
@@ -58,21 +65,33 @@ function useLeadCheckCode(leadId: string, enabled: boolean): string | null {
   return q.data ?? null;
 }
 
+/* NO AUDIT NEEDED (2026-12-07): with no audit the lead gets its own code (rpc lead_check_code, migration 20270103090000), minted on the first copy. */
+async function mintLeadCheckCode(leadId: string): Promise<string | null> {
+  const { data, error } = await (supabase as unknown as { rpc: (n: string, a: object) => Promise<{ data: { ok?: boolean; code?: string } | null; error: unknown }> }).rpc('lead_check_code', { _lead_id: leadId });
+  return !error && data?.ok && data.code ? data.code : null;
+}
+
 function CopyCheckLink({ leadId, level, risk }: { leadId: string; level: string | null; risk: StoredSiteRisk | null | undefined }) {
   /* High / medium AND something the page would actually say (a WordPress version only a branch or two behind is not said). */
   const allowed = siteCheckLinkAllowed(level) && siteCheckLines(risk?.site_risk_findings, risk?.site_risk_at ?? new Date().toISOString()).length > 0;
   const code = useLeadCheckCode(leadId, allowed);
   const style = useLeadReportStyle(allowed ? leadId : null);
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
   if (!allowed || style !== 'findable') return null;
-  if (!code) return <p className="text-[11px] text-muted-foreground" data-testid="site-check-needs-audit">Run an audit for this lead to get a website check link.</p>;
   const copy = async () => {
-    try { await navigator.clipboard.writeText(siteCheckUrl(code)); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard refused */ }
+    try {
+      const c = code ?? await mintLeadCheckCode(leadId);
+      if (!c) { setFailed(true); return; }
+      setFailed(false);
+      await navigator.clipboard.writeText(siteCheckUrl(c)); setCopied(true); setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard refused */ }
   };
   return (
     <Button type="button" size="sm" variant="outline" className="h-7 gap-1 rounded-full px-2.5 text-xs" onClick={() => void copy()} data-testid="copy-site-check-link"
-      title="Link to the lead's personal website check page. Open it yourself first with ?preview=1 so it is not counted as their open.">
+      title={code ? "Link to the lead's personal website check page (with the AI block). Open it yourself first with ?preview=1 so it is not counted as their open." : "Link to the lead's personal website check page. No AI audit needed: the page shows the security findings only."}>
       {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{copied ? 'Copied' : 'Copy website check link'}
+      {failed && <span className="ml-1 text-destructive" data-testid="site-check-link-failed">Could not make the link</span>}
     </Button>
   );
 }
@@ -98,6 +117,7 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
   const view = siteRiskPillView(risk);
   if (isLoading || !view) return null;
   const findings = risk?.site_risk_findings?.findings ?? [];
+  const plain = plainFindings(risk);
   return (
     <div className="space-y-1.5 border-t border-border/60 pt-2" data-testid="site-risk-section" data-level={view.level}>
       <div className="flex flex-wrap items-center gap-2">
@@ -105,6 +125,16 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
         <SiteRiskPill risk={risk} />
         <span className="text-[11px] text-muted-foreground">{SITE_RISK_LEVEL_LABELS[view.level]} · team only</span>
       </div>
+      {plain.lines.length > 0 && (
+        <div className="rounded-md border border-border/60 bg-muted/30 p-2" data-testid="site-risk-plain">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">In plain English</p>
+          <ul className="space-y-1">{plain.lines.map((l, i) => (
+            <li key={i} className="flex gap-2 text-sm" data-testid="site-risk-plain-line" data-level={l.level}>
+              <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', DOT[l.level])} aria-hidden />{l.text}
+            </li>
+          ))}</ul>
+        </div>
+      )}
       {findings.length ? (
         <ul className="space-y-1.5">{findings.map((f) => <FindingRow key={f.id} f={f} />)}</ul>
       ) : (

@@ -40,7 +40,7 @@ import { reportContentIssues } from "../../../src/lib/contentTrust.ts";
 import { issueLine, websiteCheckFor } from "../../../src/lib/websiteCheck.ts";
 import { readabilityFromCheck, type AiReadability } from "../../../src/lib/aiReadability.ts";
 import { LFOS_BRAND_PARAM, LFOS_BRAND_VALUE, lfosReportUrl, reportStyleOf, type ReportStyle } from "../../../src/lib/reportBrand.ts";
-import { domainOf, renderSiteCheckHtml, siteCheckAiBlock, siteCheckLines, splitCheckSlug, tradeCorroborated, tradePhrase } from "../../../src/lib/siteCheckReport.ts";
+import { domainOf, isLeadCheckCode, renderSiteCheckHtml, siteCheckAiBlock, siteCheckLines, splitCheckSlug, tradeCorroborated, tradePhrase } from "../../../src/lib/siteCheckReport.ts";
 import { renderLeadfinderMeasuring, renderLeadfinderReport, renderLeadfinderUnavailable } from "../../../src/lib/leadfinderReport.ts";
 
 /** The stored crawl shape this function reads, from either the run's results or the lead-level row.
@@ -190,6 +190,34 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
+    /* ══ THE NO-AUDIT WEBSITE CHECK LINK (2026-12-07, feat/secure-sites-pipeline) ═══════════════════════════════════════
+       /r/<8-char lead code>-check → the lead's own site-check row (lead_crawl_checks.check_code). No audit is read, so there is no
+       AI block, and no audit open to count (an open needs an audit id). Same refusals as the audit-based page: not a LeadFinderOS-host
+       link, not a paying client, not a prospect-only country, and nothing to say = a dead link. Findings only from stored site risk. */
+    if (wantCheck && isLeadCheckCode(slug)) {
+      if (lfosHost) return no("This report link is no longer valid.");
+      const { data: row } = await service.from("lead_crawl_checks").select("lead_id, site_risk_findings, site_risk_at").eq("check_code", slug.toLowerCase()).maybeSingle();
+      const r = row as { lead_id?: string | null; site_risk_findings?: unknown; site_risk_at?: string | null } | null;
+      if (!r?.lead_id) return no("This report link is no longer valid.");
+      const { data: ld } = await service.from("outreach_leads").select("business_name, derived_town, website, amount_paid, country, address, campaign_id").eq("id", r.lead_id).maybeSingle();
+      const l = ld as { business_name?: string | null; derived_town?: string | null; website?: string | null; amount_paid?: unknown; country?: string | null; address?: string | null; campaign_id?: string | null } | null;
+      if (!l || (Number(l.amount_paid ?? 0) || 0) > 0 || prospectOnlyLead(l)) return no("This report link is no longer valid.");
+      if (l.campaign_id) {
+        const { data: camp } = await service.from("campaigns").select("report_style").eq("id", l.campaign_id).maybeSingle();
+        if (reportStyleOf(camp as { report_style?: string | null } | null) === "leadfinderos") return no("This report link is no longer valid.");
+      }
+      const checkedAt = String(r.site_risk_at ?? "");
+      const checkedIso = checkedAt || new Date().toISOString();
+      const lines = siteCheckLines(r.site_risk_findings as never ?? null, checkedIso);
+      if (!lines.length) return no("There is no website check to show for this business.");
+      const d = checkedAt ? new Date(checkedAt) : new Date();
+      return htmlResponse(renderSiteCheckHtml({
+        businessName: l.business_name ?? "", town: String(l.derived_town ?? "").trim(), domain: domainOf(String(l.website ?? "")),
+        lines, problemCount: siteCheckLines(r.site_risk_findings as never ?? null, checkedIso, 99).length, ai: null,
+        dateLabel: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+      }), 200);
+    }
 
     /* 1) Resolve the audit id.
        A UUID path segment IS the audit id, resolved directly — every pitch link ever sent is that

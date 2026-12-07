@@ -31,6 +31,13 @@ export function siteCheckUrl(shortCode: string): string {
   return `${REPORT_SHORT_ORIGIN}/r/${shortCode}${SITE_CHECK_SUFFIX}`;
 }
 
+/* THE NO-AUDIT LINK (2026-12-07, feat/secure-sites-pipeline): a lead with a risky site but no AI audit gets its own code on its site-check row
+   (lead_crawl_checks.check_code, migration 20270103090000): 8 characters from the audit short-code alphabet (audit codes are 6, so the two
+   never clash). The link is the same /r/<code>-check; the page simply has no AI block. ⛔ Keep in step with lead_check_code() in that migration. */
+export const LEAD_CHECK_CODE_LEN = 8;
+const LEAD_CHECK_CODE_RE = /^[23456789abcdefghjkmnpqrstuvwxyz]{8}$/i;
+export function isLeadCheckCode(s: string): boolean { return LEAD_CHECK_CODE_RE.test((s || '').trim()); }
+
 /** The button / link is offered only when the stored site risk is high or medium. */
 export function siteCheckLinkAllowed(level: string | null | undefined): boolean {
   return level === 'high' || level === 'medium';
