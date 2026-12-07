@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-07-secure-sites', date: '2026-12-07', title: 'Website check link without an AI audit, site risk in plain English, and Secure sites filters', audience: 'admin',
+    body: 'A lead with high or medium site risk can now get its website check link without running an AI audit first: Copy website check link makes one (the page shows the security findings only). The lead panel shows the findings in plain English, and hovering the Site risk pill in Outreach lists them. The Outreach Filters menu has WordPress site (yes / no), UK mobile (07) (yes / no) and Company type: Ltd / LLP only.',
+    report: {
+      added: ['Website check link for leads with no AI audit.', 'Plain-English site risk findings in the lead panel and on the Outreach pill hover.', 'Secure sites filters in Outreach: WordPress, UK mobile (07), Ltd / LLP only.'],
+      changed: [],
+      removed: [],
+      effect: 'You can run a security-only outreach without auditing every lead first.'
+    } },
   { id: '2026-12-06-company-type', date: '2026-12-06', title: 'Company type in Find Leads: Ltd, LLP or Not found, and an Ltd / LLP only filter', audience: 'admin',
     body: 'Find Leads now shows a Company type column from Companies House (Ltd, LLP, PLC, Other company, Possible match or Not found), and the lead panel has a Company row. The Filter menu has an Ltd / LLP only switch. It is a machine match, not a confirmed fact, and Not found does not mean unregistered. Answers are remembered, so a business is never looked up twice.',
     report: {
