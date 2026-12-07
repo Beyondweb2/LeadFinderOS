@@ -8,7 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
-import { plainFindings } from '@/lib/secureSites';
+import { plainFindings, securityFindingState, securityLabels, splitFindings } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -118,6 +118,8 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
   if (isLoading || !view) return null;
   const findings = risk?.site_risk_findings?.findings ?? [];
   const plain = plainFindings(risk);
+  const split = splitFindings(risk);
+  const hasSecurity = securityFindingState(risk) === 'yes';
   return (
     <div className="space-y-1.5 border-t border-border/60 pt-2" data-testid="site-risk-section" data-level={view.level}>
       <div className="flex flex-wrap items-center gap-2">
@@ -125,6 +127,9 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
         <SiteRiskPill risk={risk} />
         <span className="text-[11px] text-muted-foreground">{SITE_RISK_LEVEL_LABELS[view.level]} · team only</span>
       </div>
+      <p className={cn('text-sm font-semibold', hasSecurity ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400')} data-testid="security-finding-state" data-state={hasSecurity ? 'yes' : 'no'}>
+        Security finding: {hasSecurity ? 'Yes' : 'No'}{hasSecurity && <span className="ml-1.5 font-normal text-foreground/80">({securityLabels(risk).join(', ')})</span>}
+      </p>
       {plain.lines.length > 0 && (
         <div className="rounded-md border border-border/60 bg-muted/30 p-2" data-testid="site-risk-plain">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">In plain English</p>
@@ -136,7 +141,20 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
         </div>
       )}
       {findings.length ? (
-        <ul className="space-y-1.5">{findings.map((f) => <FindingRow key={f.id} f={f} />)}</ul>
+        <div className="space-y-2">
+          {split.security.length > 0 && (
+            <div data-testid="site-risk-security">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">Security</p>
+              <ul className="space-y-1.5">{split.security.map((f) => <FindingRow key={f.id} f={f} />)}</ul>
+            </div>
+          )}
+          {split.other.length > 0 && (
+            <div data-testid="site-risk-other">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">SEO, speed and content (not security)</p>
+              <ul className="space-y-1.5">{split.other.map((f) => <FindingRow key={f.id} f={f} />)}</ul>
+            </div>
+          )}
+        </div>
       ) : (
         <p className="text-sm text-muted-foreground" data-testid="site-risk-clean">Nothing risky found on the homepage check.</p>
       )}
