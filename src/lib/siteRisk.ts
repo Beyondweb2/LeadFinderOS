@@ -70,6 +70,8 @@ export interface SiteRiskInput {
   httpsState?: HttpsState | null;
   /** When https did not connect and plain http did: did that plain-http page answer with an error page (5xx / 403, not a bot challenge)? */
   plainHttpErrorPage?: boolean | null;
+  /** The homepage we read answered with an error page (a 5xx, or a plain 403 that is not a bot challenge). */
+  homeErrorPage?: boolean | null;
   /** The other spelling of the host (www. added or removed): what a browser meets at ITS https address. null / undefined = not tried. */
   otherHostState?: HttpsState | null;
   /** Which host that is (e.g. "example.co.uk" when the stored site is www.example.co.uk). */
@@ -262,6 +264,8 @@ export function assessSiteRisk(i: SiteRiskInput): SiteRisk {
   if (certProblem) {
     const detail = (String(i.error ?? '').split(/client error \(Connect\):\s*/i).pop() ?? '').slice(0, 160);
     certFinding(certProblem, fhost, detail);
+  } else if (i.responded && isHttp(i.finalUrl) && i.homeErrorPage === true) {
+    errorPage(i.status || null, i.finalUrl); /* what a visitor gets over http is an error page: not "Not secure" */
   } else if (i.responded && isHttp(i.finalUrl) && httpsState === 'no_answer') {
     findings.push({
       id: 'no-https', kind: 'https', level: 'high',

@@ -52,6 +52,8 @@ r = assessSiteRisk(base({ status: 500, html: '<h1>Database Error</h1>' }));
 ok(ids(r) === 'error-page' && findingLabel(r.findings[0]) === 'Error page', 'a 500 homepage = Error page');
 r = assessSiteRisk(down('received fatal alert: HandshakeFailure', { plainHttpAnswered: true, plainHttpErrorPage: true }));
 ok(ids(r) === 'error-page' && !r.findings.some((f) => f.kind === 'https'), 'https broken, http gives a 403 / 5xx = Error page (the visitor never reaches a "Not secure" page)');
+r = assessSiteRisk(base({ homeUrl: 'http://x.example.co.uk/', finalUrl: 'http://x.example.co.uk/', status: 403, blocked: true, html: 'Forbidden', homeErrorPage: true, httpsState: 'no_answer' }));
+ok(ids(r) === 'error-page' && !r.findings.some((f) => f.kind === 'https'), 'http answers 403 and https is broken = Error page, not Not secure (nigelmoranplumbing case)');
 r = assessSiteRisk(base({ homeUrl: 'http://x.example.co.uk/', finalUrl: 'http://x.example.co.uk/', httpsState: 'ok' }));
 ok(ids(r) === 'http-no-redirect' && securityFindingState(stored(r)) === 'no', 'http without redirect while https is fine is still only the weaker note');
 ok(findingLabel({ id: 'down', kind: 'down', level: 'high', text: 'The site was showing a server error (503) when we checked it.', evidence: '' }) === 'Error page', 'an older stored 5xx finding reads as Error page too');
@@ -94,6 +96,7 @@ ok(splitFindings(stored(assessSiteRisk(base({ otherHost: 'x.co.uk', otherHostSta
 console.log('wiring');
 const fetchSrc = read('supabase/functions/_shared/site-risk-fetch.ts');
 ok(fetchSrc.includes('createHttpClient') && fetchSrc.includes('SITE_RISK_INTERMEDIATES') && fetchSrc.includes('readHomeViaIntermediates'), 'an UnknownIssuer failure is retried with the intermediates');
+ok(fetchSrc.includes('if (!r.responded && certProblemOf(r.error) === "untrusted")'),'the retry also covers an http address that redirects to a bad-chain https one');
 ok(/BEGIN CERTIFICATE/.test(read('supabase/functions/_shared/site-risk-intermediates.ts')) && !/PRIVATE KEY/.test(read('supabase/functions/_shared/site-risk-intermediates.ts')), 'the bundle holds public certificates only');
 ok(fetchSrc.includes('otherHostOf') && fetchSrc.includes('otherHostState'), 'both spellings of the host are probed');
 ok(!/wp-login|wp-admin|xmlrpc/i.test(fetchSrc), 'still passive: no login / admin paths');
