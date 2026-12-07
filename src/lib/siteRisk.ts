@@ -388,7 +388,9 @@ export interface StoredSiteRisk {
   site_risk_findings: SiteRiskStoredFindings | null;
   site_risk_at?: string | null;
 }
-export interface SiteRiskStoredFindings { version: number; findings: SiteRiskFinding[]; wordpress: SiteRiskWordPress | null; checks?: SiteRiskChecks }
+export interface SiteRiskStoredFindings { version: number; findings: SiteRiskFinding[]; wordpress: SiteRiskWordPress | null; checks?: SiteRiskChecks;
+  /** Set by hand (2026-12-07) on a lead whose page crashes the check worker: its stored findings are kept but NOT trusted, so it is "unknown" for Security finding / Site down and gets no check link until a fresh check rewrites the column (which clears this). */
+  couldntCheck?: string }
 
 /** Google-only pass: add (or clear) Google's verdict on a stored risk without re-reading the site. Everything else stays exactly as stored.
  *  Returns the columns to write, or null when there is nothing to do (no lookup answer, or nothing stored). */

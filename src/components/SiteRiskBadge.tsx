@@ -8,7 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
-import { findingLabel, plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings, visitorLabels } from '@/lib/secureSites';
+import { couldntCheck, findingLabel, plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings, visitorLabels } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -28,7 +28,7 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
   const view = siteRiskPillView(risk);
   if (!view) return null;
   const pf = plainFindings(risk);
-  const seen = visitorLabels(risk);
+  const seen = couldntCheck(risk) ? [] : visitorLabels(risk);
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
@@ -130,10 +130,11 @@ export function SiteRiskSection({ leadId }: { leadId: string }) {
         <SiteRiskPill risk={risk} />
         <span className="text-[11px] text-muted-foreground">{SITE_RISK_LEVEL_LABELS[view.level]} · team only</span>
       </div>
+      {couldntCheck(risk) && <p className="text-sm font-semibold text-amber-600 dark:text-amber-400" data-testid="site-risk-couldnt-check">Couldn't check this site (its page crashes our checker), so the findings below are not trusted. It will be re-checked.</p>}
       <p className={cn('text-sm font-semibold', hasSecurity ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400')} data-testid="security-finding-state" data-state={hasSecurity ? 'yes' : 'no'}>
-        Security finding: {hasSecurity ? 'Yes' : 'No'}{hasSecurity && <span className="ml-1.5 font-normal text-foreground/80">({securityLabels(risk).join(', ')})</span>}
+        Security finding: {couldntCheck(risk) ? "Couldn't check" : hasSecurity ? 'Yes' : 'No'}{hasSecurity && <span className="ml-1.5 font-normal text-foreground/80">({securityLabels(risk).join(', ')})</span>}
       </p>
-      <p className="text-sm text-muted-foreground" data-testid="site-down-state" data-state={siteDownState(risk)}>Site down: {siteDownState(risk) === 'yes' ? 'Yes (did not answer, or showed an error page, when we checked)' : 'No'}</p>
+      <p className="text-sm text-muted-foreground" data-testid="site-down-state" data-state={siteDownState(risk)}>Site down: {siteDownState(risk) === 'unknown' ? "Couldn't check" : siteDownState(risk) === 'yes' ? 'Yes (did not answer, or showed an error page, when we checked)' : 'No'}</p>
       {plain.lines.length > 0 && (
         <div className="rounded-md border border-border/60 bg-muted/30 p-2" data-testid="site-risk-plain">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">In plain English</p>

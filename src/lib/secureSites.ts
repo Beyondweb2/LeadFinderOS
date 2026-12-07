@@ -112,8 +112,10 @@ export function splitFindings(risk: StoredSiteRisk | null | undefined): { securi
   const isSec = (f: SiteRiskFinding) => isSecurityFinding(f, at, wpv);
   return { security: all.filter(isSec), other: all.filter((f) => !isSec(f)) };
 }
+/** A lead whose check could not be completed (the page crashes the worker): its stored findings are not trusted. */
+export const couldntCheck = (risk: StoredSiteRisk | null | undefined): boolean => !!risk?.site_risk_findings?.couldntCheck;
 export function securityFindingState(risk: StoredSiteRisk | null | undefined): 'yes' | 'no' | 'unknown' {
-  if (!risk?.site_risk || !risk.site_risk_findings) return 'unknown';
+  if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return 'unknown';
   return splitFindings(risk).security.length ? 'yes' : 'no';
 }
 export function securityFindingMatches(risk: StoredSiteRisk | null | undefined, f: YesNoFilter): boolean {
@@ -126,7 +128,7 @@ export function securityLabels(risk: StoredSiteRisk | null | undefined): string[
 }
 /** SITE DOWN is its own filter: the site did not answer / showed a server error when checked (can be a passing blip, so never inside Security finding). */
 export function siteDownState(risk: StoredSiteRisk | null | undefined): 'yes' | 'no' | 'unknown' {
-  if (!risk?.site_risk || !risk.site_risk_findings) return 'unknown';
+  if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return 'unknown';
   return (risk.site_risk_findings.findings ?? []).some((f) => f.kind === 'down') ? 'yes' : 'no';
 }
 export function siteDownMatches(risk: StoredSiteRisk | null | undefined, f: YesNoFilter): boolean {

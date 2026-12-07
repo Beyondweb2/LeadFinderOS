@@ -9,7 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assessSiteRisk, certProblemOf, isListingSite, isTlsProtocolError, siteRiskColumns, type SiteRiskInput } from '../src/lib/siteRisk.ts';
-import { findingLabel, securityFindingState, splitFindings, visitorLabels } from '../src/lib/secureSites.ts';
+import { siteCheckLines } from '../src/lib/siteCheckReport.ts';
+import { findingLabel, siteDownState, securityFindingState, splitFindings, visitorLabels } from '../src/lib/secureSites.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -92,6 +93,11 @@ const yes = (fs2: unknown[]) => securityFindingState({ site_risk: 'high', site_r
 ok(yes([w('no-https', 'https')]) === 'yes' && yes([w('certificate', 'certificate')]) === 'yes' && yes([w('hidden-spam-1', 'hidden_spam')]) === 'yes' && yes([w('google-warning', 'google_warning')]) === 'yes', 'Yes = Not secure, Security warning page, hacked / spam, Google warning');
 ok(yes([w('error-page', 'down')]) === 'no' && yes([w('certificate-www', 'certificate')]) === 'no' && yes([w('http-no-redirect', 'https')]) === 'no', 'Error page, the www-only warning and no-redirect are not a Yes');
 ok(splitFindings(stored(assessSiteRisk(base({ otherHost: 'x.co.uk', otherHostState: 'cert_untrusted' })))).other.length === 1, 'the weaker finding sits in the "other" list of the panel');
+
+console.log("couldn't check");
+const cc = { site_risk: 'high', site_risk_at: '2026-12-07T10:00:00Z', site_risk_findings: { version: 1, findings: [w('no-https', 'https')], wordpress: null, couldntCheck: 'worker limit' } } as never;
+ok(securityFindingState(cc) === 'unknown' && siteDownState(cc) === 'unknown', "a couldn't-check lead is in neither Yes nor No (Security finding, Site down)");
+ok(siteCheckLines((cc as unknown as { site_risk_findings: never }).site_risk_findings, '2026-12-07T10:00:00Z').length === 0, "a couldn't-check lead gets no website-check lines (so no check link)");
 
 console.log('wiring');
 const fetchSrc = read('supabase/functions/_shared/site-risk-fetch.ts');
