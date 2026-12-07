@@ -99,6 +99,7 @@ export function wpMajorBehind(version: string, latest: string, checkedAtIso: str
 /** One plain line per stored finding (high / medium only), high first, plugins folded into one line. `max` caps the list (default 3);
  *  pass a big number to COUNT every problem. Nothing is invented: a line exists only for a finding in `stored`. */
 export function siteCheckLines(stored: SiteRiskStoredFindings | null | undefined, checkedAtIso: string, max = SITE_CHECK_MAX_FINDINGS): SiteCheckLine[] {
+  if (stored?.couldntCheck) return []; /* a check that could not be completed says nothing to the owner */
   const all = (stored?.findings ?? []).filter((f): f is SiteRiskFinding & { level: 'high' | 'medium' } => f.level === 'high' || f.level === 'medium');
   const out: SiteCheckLine[] = [];
   const plugins = all.filter((f) => f.kind === 'plugin');
