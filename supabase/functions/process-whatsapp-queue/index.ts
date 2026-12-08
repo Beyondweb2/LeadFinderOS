@@ -45,7 +45,7 @@ import { effectiveFirstReplyMode } from "../../../src/lib/firstReplyAutomation.t
 import { WAITING_PITCH_EXPIRED_REASON, WAITING_PITCH_STATUSES, isWaitingPitchExpired, waitingPitchCutoffIso } from "../../../src/lib/auditPitchRule.ts";
 import { SETTLED_TOWN_NOTES } from "../_shared/place-details.ts";
 import { createTemplateSnapshot } from "../../../src/lib/whatsappTemplateSnapshot.ts";
-import { checkPaceValue, effectivePace, evenPaceGapMin, evenPaceTargetMin, pacingStampMs, sendsLeftToday, strikeSinceAfterRuns, type EffectivePace } from "../../../src/lib/whatsappPace.ts";
+import { checkPaceValue, effectiveNextSendMs, effectivePace, evenPaceGapMin, evenPaceTargetMin, pacingStampMs, sendsLeftToday, strikeSinceAfterRuns, type EffectivePace } from "../../../src/lib/whatsappPace.ts";
 import { PAUSE_LOOKBACK_HOURS, autoResumeAt, autoResumeVerdict, failureKind, pauseAlert, pauseNote, queuePauseVerdict, stuckBellKey, temporaryBackoffMinutes, temporaryInARow } from "../../../src/lib/queuePauseRules.ts";
 import { healthVerdict, numberLimited, tierLimit, type StoredHealth } from "../../../src/lib/whatsappNumberHealth.ts";
 import { STRONG_STATUSES, postgrestList } from "../../../src/lib/strongStatuses.ts";
@@ -832,7 +832,7 @@ Deno.serve(async (req) => {
         .from("outreach_leads").select("id", { count: "exact", head: true })
         .not("contact_followup_queued_at", "is", null).eq("is_archived", false),
       service
-        .from("whatsapp_outreach_state").select("next_send_at, paused").eq("id", 1).maybeSingle(),
+        .from("whatsapp_outreach_state").select("next_send_at, paused, updated_at").eq("id", 1).maybeSingle(),
       autoReplyToggleOn(service),
       (async () => {
         try {
@@ -866,7 +866,7 @@ Deno.serve(async (req) => {
         } catch { return null; }
       })(),
     ]);
-    const nextSendAt: string | null = stateRow?.next_send_at ?? null;
+    const storedNextSendAt: string | null = stateRow?.next_send_at ?? null;
     /* ⛔ THE CAP, PACE AND AUTO-PAUSE (2026-10-14) — read on their own, so an unreadable answer can only fall back to the
        defaults; the pause flag above is never read through this. */
     let paceRow: Record<string, unknown> | null = null;
@@ -925,6 +925,19 @@ Deno.serve(async (req) => {
     const queueDepth = queuedCount == null ? null
       : Math.max(0, (queuedCount ?? 0) - (unverifiedQueuedCount ?? 0)) + (hookQueuedCount ?? 0) + (contactQueuedCount ?? 0);
     const toSendToday = sendsLeftToday(queueDepth, coldLeft);
+    /* ⛔ 2026-12-08 (src/lib/whatsappPace.ts effectiveNextSendMs): the stored stamp was set for the queue as it was at the last send.
+       If leads were queued since, it is capped at the last send + the even-pace gap for the queue now, so a stamp set for a near-empty
+       queue never holds a fuller one for hours. Earlier only, never later. The last send = the later of the newest counted cold
+       send (queue or person, the rows the cold guard reads) and when the stamp was written (updated_at: every stamp write sets it,
+       follow-up lanes included; any other write only makes it later, i.e. slower). Lite mode has no depth: the stored stamp stands. */
+    const lastSendTimes = [...(coldFacts?.sends ?? []).map((r) => Date.parse(r.created_at)), Date.parse(String(stateRow?.updated_at ?? ""))].filter(Number.isFinite);
+    const lastSendMs = lastSendTimes.length ? Math.max(...lastSendTimes) : null;
+    const cappedNextMs = queueDepth == null || !storedNextSendAt ? null : effectiveNextSendMs({
+      storedMs: Date.parse(storedNextSendAt), lastSendMs: lastSendMs,
+      minutesLeftInWindow: minutesUntilWindowEnd(), minutesIntoWindow: minutesIntoWindow(), toSend: toSendToday, floorMin: pace.gapFloorMin });
+    const nextSendAt: string | null = storedNextSendAt && cappedNextMs != null && Number.isFinite(cappedNextMs) && cappedNextMs < Date.parse(storedNextSendAt)
+      ? new Date(cappedNextMs).toISOString() : storedNextSendAt;
+    if (mode === "tick" && nextSendAt !== storedNextSendAt) console.log("[queue] pacing stamp " + storedNextSendAt + " capped to " + nextSendAt + ": " + toSendToday + " to send");
     const numberGreen = coldFacts?.health === "green";
     const paused: boolean = stateRow?.paused === true;
     const uk = londonNow();
