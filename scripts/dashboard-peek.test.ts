@@ -57,7 +57,7 @@ console.log('3. the Inbox picker group');
   ok(!inboxDashboardSendability('nudge_24h', { isAdmin: true, sms: true, prospectOnly: false }).ok, 'never on the SMS tab');
   ok(!inboxDashboardSendability('agreement_next_steps', { isAdmin: true, sms: false, prospectOnly: true }).ok, 'Australia: no agreement/questionnaire/payment template');
   ok(inboxDashboardSendability('pick_up_conversation', { isAdmin: true, sms: false, prospectOnly: true }).ok, 'Australia: the pick-up message is fine');
-  ok(needsTypedItem('needs_from_you') && !needsTypedItem('nudge_24h'), 'only needs_from_you asks for a typed item');
+  ok(needsTypedItem('needs_from_you') && needsTypedItem('security_finding_reengage') && !needsTypedItem('nudge_24h'), 'only needs_from_you and security_finding_reengage ask for a typed item');
   const inbox = read('src/pages/Inbox.tsx');
   ok(/templateVars: \{ needed_item: neededItem \}/.test(inbox) && (inbox.match(/needed_item: neededItem/g) ?? []).length >= 2, 'the item goes with both Preview and Send');
   ok(/\{isAdmin && \(\s*<SelectGroup/.test(inbox) && /const s = dashboardPickable\(t\.value\)/.test(inbox), 'the group is drawn for an admin only, each item through its gate (greyed on texts)');

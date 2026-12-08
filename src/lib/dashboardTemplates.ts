@@ -5,6 +5,8 @@
    - questionnaire_domain_help  {{1}} business name
    - questionnaire_payment_help {{1}} business name
    - needs_from_you             {{1}} first name (else business name), {{2}} the item needed
+   - security_finding_reengage  {{1}} first name (else business name), {{2}} the website problem in plain words (typed / edited by the sender,
+                                pre-filled in the Inbox from the lead's stored site check: securityFindingSentence). Shares needed_item's one-line cleaner.
    - agency_access              {{1}} first name (else business name)
    - agreement_next_steps       {{1}} first name (else business name)
    - nudge_24h                  {{1}} business name
@@ -24,6 +26,7 @@ export const DASHBOARD_TEMPLATES = {
   questionnaire_domain_help: { label: 'Domain help', vars: ['name'] as DashboardTemplateVar[] },
   questionnaire_payment_help: { label: 'Payment help', vars: ['name'] as DashboardTemplateVar[] },
   needs_from_you: { label: 'What we need', vars: ['greeting_name', 'needed_item'] as DashboardTemplateVar[] },
+  security_finding_reengage: { label: 'Security finding', vars: ['greeting_name', 'needed_item'] as DashboardTemplateVar[] },
   agency_access: { label: 'Agency access', vars: ['greeting_name'] as DashboardTemplateVar[] },
   agreement_next_steps: { label: 'Agreement & next steps', vars: ['greeting_name'] as DashboardTemplateVar[] },
   nudge_24h: { label: '24-hour nudge', vars: ['name'] as DashboardTemplateVar[] },

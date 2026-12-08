@@ -126,6 +126,20 @@ export function securityFindingMatches(risk: StoredSiteRisk | null | undefined, 
 export function securityLabels(risk: StoredSiteRisk | null | undefined): string[] {
   return [...new Set(splitFindings(risk).security.map((f) => SECURITY_KIND_LABELS[f.kind as SecurityKind]).filter(Boolean))];
 }
+/** ⛔ security_finding_reengage {{2}} SUGGESTION (2026-12-08): the lead's most serious REAL security finding in plain words, as a clause that
+ *  follows "…noticed" (e.g. "your website shows visitors a "Not secure" warning"). Only a finding that counts as Security finding Yes
+ *  (splitFindings().security); '' when there is none (unchecked, "couldn't check", or only SEO / speed notes). Never says "hacked".
+ *  The sender sees it pre-filled in the Inbox and can edit it before sending; the server cleans whatever is sent (cleanNeededItem). */
+export function securityFindingSentence(risk: StoredSiteRisk | null | undefined): string {
+  if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return '';
+  const kinds = new Set(splitFindings(risk).security.map((f) => f.kind));
+  if (kinds.has('google_warning')) return 'Google is showing a safety warning for your website';
+  if (kinds.has('hidden_spam') || kinds.has('redirect_script')) return 'your website has spam content or a redirect script hidden in it';
+  if (kinds.has('certificate')) return 'your website shows visitors a security warning page';
+  if (kinds.has('https')) return 'your website shows visitors a "Not secure" warning';
+  if (kinds.has('wordpress')) return 'your website runs a very old version of WordPress';
+  return '';
+}
 /** SITE DOWN is its own filter: the site did not answer / showed a server error when checked (can be a passing blip, so never inside Security finding). */
 export function siteDownState(risk: StoredSiteRisk | null | undefined): 'yes' | 'no' | 'unknown' {
   if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return 'unknown';

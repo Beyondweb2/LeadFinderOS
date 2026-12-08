@@ -19,6 +19,7 @@ const PICKER_LABELS: Record<DashboardTemplateName, string> = {
   questionnaire_domain_help: 'Domain help — stuck on the domain step of the questionnaire',
   questionnaire_payment_help: 'Payment help — stuck at the payment step',
   needs_from_you: 'What we need from you — asks for one thing (you type it)',
+  security_finding_reengage: 'Security finding — re-engage with the website problem (you can edit the wording of {{2}})',
   agency_access: 'Agency access — getting access from their web agency',
   agreement_next_steps: 'Agreement & next steps — after they sign',
   nudge_24h: '24-hour nudge — a gentle chase a day later',

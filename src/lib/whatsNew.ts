@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-08-security-finding-reengage', date: '2026-12-08', title: 'New leads are checked automatically, and a security-finding template in the Inbox', audience: 'admin',
+    body: 'Every new UK lead with a website now gets its website check within about 10 minutes, whichever way it was added. In the Inbox, Send a template has a new "Security finding" option: you can edit the website problem before it goes.',
+    report: {
+      added: ['New UK leads with a website are site-risk checked automatically (server-side, every 10 minutes, only when there is work and the scan stop switch is off).', 'Inbox, Send a template, Questionnaire / follow-up group: "Security finding" (security_finding_reengage). {{1}} is the first name, else the cleaned business name. {{2}} is the website problem, pre-filled from the stored check of the lead and editable.'],
+      changed: [],
+      removed: [],
+      effect: 'New leads show their Site risk without anyone pressing a button, and a re-engage message can name the real website problem of the lead in words you have read first.',
+    } },
   { id: '2026-12-07-site-risk-accuracy', date: '2026-12-07', title: 'Site risk is more accurate: labels show what a visitor sees', audience: 'admin',
     body: 'Site risk findings now say what a visitor actually meets: Not secure (plain http, no HTTPS), Security warning page (broken, expired or wrong-name certificate) or Error page (the site shows a 5xx or 403). Sites that only leave out a certificate step are no longer flagged, directory and listing sites are skipped, and www and the bare address are both checked.',
     report: {

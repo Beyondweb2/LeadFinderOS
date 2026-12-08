@@ -33,6 +33,12 @@ One personalised screen per lead, sent as a link. `src/lib/siteCheckReport.ts` (
 
 Bug: Kingsley Pike (solicitors, Chippenham) showed "Not checked". The check only ran when a lead was audited, from the call screen, by hand, or (Add Lead) when the site blocked us. Now every add that has a website queues ONE quick `crawl-check` (`src/lib/newLeadSiteCheck.ts`): Find Leads / Coverage adds (`addToOutreach`, owner and sales paths) and Add Lead. Paced 2 at a time; best effort; no message, no paid call. Not covered: CSV import and `lead-from-website` (backfill covers old leads).
 
+## Autopilot + security-finding template (2026-12-08, feat/secure-sites-autopilot — NOT merged / deployed until Paul OKs)
+- **New leads scan themselves:** `site-risk-backfill {scan:true, recent:true}` + pg_cron `site-risk-new-leads` (migration `20270105090000`, NOT applied). Deploy the function first. Honours the stop switch.
+- **Bulk queue already exists:** Outreach → tick leads (or the header checkbox = all filtered) → "Queue WhatsApp (N)" → pick the template (initial_contact_short is in the list).
+- **security_finding_reengage** (approved at Meta, 2 variables) is a DASHBOARD template (`src/lib/dashboardTemplates.ts`): admin only, Inbox picker group "Questionnaire / follow-up", sent through the one sender. {{1}} = first name else cleaned business name; {{2}} = the typed / edited website problem (shares needed_item's one-line cleaner, ≤200 chars; a queued send reads it back from the stored line). Suggestion text = `securityFindingSentence()` (`src/lib/secureSites.ts`), only for a real Security finding; none = the sender types it. ⛔ Meta's wording is NOT pasted (`DASHBOARD_TEMPLATE_WORDING`), so the thread shows a template card until Paul pastes it. Edge redeploy: send-whatsapp-message, process-whatsapp-queue (and whatsapp-status stays HELD).
+- **Crash fix (8 "Couldn't check" sites) NOT done:** the main scan has not finished (stalled 2026-12-07 16:30 UTC with ~7,700 UK leads unchecked), so the pinned rule applies.
+
 ## Trades added (2026-12-06)
 
 `trades.ts`: Solicitors (aliases solicitor, law firm) and Private clinics (dental clinic, dentist, physio, aesthetics clinic and plurals; bare "clinic" is not an alias). Code list only, no migration.

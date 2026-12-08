@@ -90,7 +90,7 @@ console.log('4. snooze, dismiss, archive');
 
 console.log('5. a mapped send button is always pressable (Paul, 2026-10-26); sends go through the normal sender');
 {
-  ok(Object.keys(NEEDS_TEMPLATES).sort().join() === 'agency_access,agreement_next_steps,needs_from_you,nudge_24h,pick_up_conversation,questionnaire_domain_help,questionnaire_payment_help,re_engage_49', 'the dashboard templates plus re_engage_49');
+  ok(Object.keys(NEEDS_TEMPLATES).sort().join() === 'agency_access,agreement_next_steps,needs_from_you,nudge_24h,pick_up_conversation,questionnaire_domain_help,questionnaire_payment_help,re_engage_49,security_finding_reengage', 'the dashboard templates plus re_engage_49');
   ok(effectiveTemplate('questionnaire_domain_help', { prospectOnly: false }) === 'questionnaire_domain_help', 'a mapped template is the button');
   ok(effectiveTemplate('questionnaire_payment_help', { prospectOnly: true }) === 'nudge_24h' && effectiveTemplate('nudge_24h', { prospectOnly: true }) === 'nudge_24h', 'Australia (prospect-only): a sign-up / payment template becomes the 24h nudge — never dead, never a payment message');
   ok(effectiveTemplate(null, { prospectOnly: false }) === null, 'no template → no button (never a dead one)');

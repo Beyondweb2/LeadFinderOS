@@ -6,7 +6,7 @@ import {
   type DashboardQueuedFact, type DashboardSentFact, type RowSendState,
 } from '../src/lib/dashboardSendState.ts';
 import {
-  DASHBOARD_RESEND_WINDOW_MS, DASHBOARD_TEMPLATE_NAMES, DASHBOARD_TEMPLATE_WORDING, NO_DOUBLE_SEND_TEMPLATES, PICK_UP_CONVERSATION_BODY,
+  DASHBOARD_RESEND_WINDOW_MS, DASHBOARD_TEMPLATES, DASHBOARD_TEMPLATE_NAMES, DASHBOARD_TEMPLATE_WORDING, NO_DOUBLE_SEND_TEMPLATES, PICK_UP_CONVERSATION_BODY,
   dashboardTemplatePreview, dashboardTemplateTranscript, dashboardTranscriptView, fillDashboardWording, noDoubleSendTemplate,
 } from '../src/lib/dashboardTemplates.ts';
 import { NEEDS_TEMPLATES } from '../src/lib/needsMeTemplates.ts';
@@ -134,7 +134,9 @@ console.log('8. the Inbox shows a dashboard template as Meta\'s words or a templ
   ok(nudge?.words === 'Hi ZZ QA Roofing, just checking you saw my last message. Is now still a good time to get this started?', 'a business-name template fills the business name');
   for (const k of DASHBOARD_TEMPLATE_NAMES) {
     const w = DASHBOARD_TEMPLATE_WORDING[k];
-    ok(!!w && w.includes('{{1}}') && (w.includes('{{2}}') === (k === 'needs_from_you')), `${k}: wording pasted, with exactly the variables it declares`);
+    /* security_finding_reengage (2026-12-08): Paul has not pasted Meta's text yet, so none is invented — the Inbox shows a template card. Once pasted it must carry both variables. */
+    if (k === 'security_finding_reengage' && !w) { ok(DASHBOARD_TEMPLATES[k].vars.length === 2, `${k}: wording not pasted yet (no invented words); declares {{1}} and {{2}}`); continue; }
+    ok(!!w && w.includes('{{1}}') && (w.includes('{{2}}') === (k === 'needs_from_you' || k === 'security_finding_reengage')), `${k}: wording pasted, with exactly the variables it declares`);
   }
   ok(dashboardTemplatePreview('agency_access', { business: 'B', greeting: 'Ann' })?.startsWith('Hi Ann, you mentioned an agency') === true, 'the confirm / picker preview fills the first name');
   ok(dashboardTemplatePreview('questionnaire_domain_help', { business: 'ZZ QA Joinery', greeting: 'Ian' })?.startsWith('Hi ZZ QA Joinery, thanks for filling in') === true, 'a business-name template previews the business, not the first name');

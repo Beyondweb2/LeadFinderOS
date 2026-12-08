@@ -124,6 +124,8 @@ export const CONTINUATION_TEMPLATES: ReadonlySet<string> = new Set([
   "questionnaire_domain_help",
   "questionnaire_payment_help",
   "needs_from_you",
+  /* security_finding_reengage (2026-12-08): re-engages a lead we already messaged, with their website problem. Admin Inbox picker only. */
+  "security_finding_reengage",
   "agency_access",
   "agreement_next_steps",
   "nudge_24h",
