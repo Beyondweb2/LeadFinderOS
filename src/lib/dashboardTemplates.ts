@@ -44,6 +44,8 @@ export const DASHBOARD_TEMPLATE_WORDING: Partial<Record<DashboardTemplateName, s
   questionnaire_domain_help: 'Hi {{1}}, thanks for filling in the questions. Before we start I need to check one thing: who looks after your website domain, you or someone else?',
   questionnaire_payment_help: 'Hi {{1}}, I saw you got to the last step of signing up. Is there anything I can help with before you finish?',
   needs_from_you: 'Hi {{1}}, to get started I just need {{2}}. Could you send that over here?',
+  /* Paul, 2026-12-08: the text as submitted to Meta (blank lines kept). If Meta's approved version differs, Meta wins: paste it here. */
+  security_finding_reengage: "Hi {{1}}, quick heads up\n\nyour website has a security problem: {{2}}\n\nit puts customers off and it's the kind of thing hackers' bots look for\n\nworth sorting before it costs you work, ok if I send you the details?",
   agency_access: 'Hi {{1}}, you mentioned an agency looks after your website. Are they happy to give us access, or would you like me to speak to them?',
   agreement_next_steps: 'Hi {{1}}, your agreement is ready. Have you had a chance to read it?',
   nudge_24h: 'Hi {{1}}, just checking you saw my last message. Is now still a good time to get this started?',

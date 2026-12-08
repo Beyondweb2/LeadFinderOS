@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import {
   DASHBOARD_TEMPLATES, DASHBOARD_TEMPLATE_NAMES, cleanNeededItem, dashboardGreeting, dashboardTemplateTranscript,
-  isDashboardTemplate, neededItemFromTranscript,
+  isDashboardTemplate, neededItemFromTranscript, dashboardTemplatePreview,
 } from '../src/lib/dashboardTemplates.ts';
 import { CONTINUATION_TEMPLATES } from '../src/lib/coldOutreach.ts';
 import { READABLE_TEMPLATE_BODIES } from '../src/lib/templateBodies.ts';
@@ -16,6 +16,8 @@ const read = (p: string) => readFileSync(p, 'utf8');
 
 console.log('1. the six, their variables, and nothing else');
 {
+  const sf = dashboardTemplatePreview('security_finding_reengage', { business: 'Acme Plumbing', greeting: 'Sam', neededItem: 'your website shows visitors a "Not secure" warning' }) ?? '';
+  ok(sf.startsWith('Hi Sam, quick heads up') && sf.includes('a security problem: your website shows visitors a "Not secure" warning') && !sf.includes('{{') && sf.endsWith('send you the details?'), 'security_finding_reengage: Meta wording with {{1}} first name and {{2}} the problem');
   ok(DASHBOARD_TEMPLATE_NAMES.sort().join() === 'agency_access,agreement_next_steps,needs_from_you,nudge_24h,pick_up_conversation,questionnaire_domain_help,questionnaire_payment_help,security_finding_reengage', 'exactly the templates Paul named (the six + pick_up_conversation)');
   ok(DASHBOARD_TEMPLATES.pick_up_conversation.vars.join() === 'name', 'pick_up_conversation: {{1}} business name');
   ok(dashboardTemplateTranscript('pick_up_conversation', { business: 'Demo Driving' }) === 'Hi Demo Driving, thanks for getting back to me, and sorry for the slow reply. Are you still interested in showing up when people ask AI for a recommendation?', 'pick_up_conversation: the Inbox shows Paul\'s exact wording');
