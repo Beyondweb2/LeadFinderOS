@@ -137,7 +137,7 @@ import { SocialLinks, findSocialsForLeads, SOCIAL_BULK_MAX } from './SocialLinks
 import { CrawlCheckButton } from './CrawlCheckButton';
 import { SiteScorePill, type SiteIssueLine } from './SiteScoreBadge';
 import { SiteRiskPill } from './SiteRiskBadge';
-import { isLtdOrLlpLead, isYesNoFilter, ukMobileMatches, securityFindingMatches, siteDownMatches, wordPressMatches, type YesNoFilter } from '@/lib/secureSites';
+import { wordPressRisk, isLtdOrLlpLead, isYesNoFilter, ukMobileMatches, securityFindingMatches, siteDownMatches, wordPressMatches, type YesNoFilter } from '@/lib/secureSites';
 import { SecureSitesFilters } from './SecureSitesFilters';
 import { useStoredCompanyTypes } from '@/hooks/useStoredCompanyTypes';
 import { siteRiskMatches, SITE_RISK_FILTER_LABELS, type SiteRiskFilter } from '@/lib/siteRisk';
@@ -149,7 +149,7 @@ import { useOpportunityAuditScores, useSuppressedLeadIds } from '@/hooks/useOppo
 import { SITE_SCORE_GROUP_LABELS, siteScoreGroupOf, siteScoreSortKey, siteScoreViewFor, type SiteScoreGroup } from '@/lib/siteScore';
 import { refreshLeadCrawlsSoon, useLeadCrawls } from '@/hooks/useLeadCrawls';
 import { useQueryClient } from '@tanstack/react-query';
-import { READY_CAMPAIGN_NAME, READY_TEMPLATE, isReadyToMessage, readySecurityText, scanProgress } from '@/lib/readyToMessage';
+import { READY_CAMPAIGN_NAME, READY_TEMPLATE, isReadyToMessage, isWordPressRiskReady, readySecurityText, scanProgress } from '@/lib/readyToMessage';
 import { LeadDetailDialog, type LeadStepper, type WorkspaceTabInput } from './LeadDetailDialog';
 import { isWhatsAppWorthTrying, whatsAppCapabilityOf } from '@/lib/whatsAppCapability';
 import { isDemoLead } from '@/lib/demoLeads';
@@ -603,6 +603,9 @@ export function OutreachTable({
   const [ltdOnly, setLtdOnly] = useState(false);
   /* READY TO MESSAGE (2026-12-08, src/lib/readyToMessage.ts): campaign "Secure sites – Dec" + UK mobile + Security finding Yes + never messaged. A view only: it queues nothing by itself. */
   const [readyView, setReadyView] = useState(false);
+  /* WORDPRESS RISK view (2026-12-08): same list, amber tier: WordPress + out-of-date plugin / core a major behind, NOT a Security finding. Exclusive with readyView. */
+  const [wpRiskView, setWpRiskView] = useState(false);
+  const wpRiskCount = useMemo(() => leads.filter((l) => isWordPressRiskReady(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk)).length, [leads, campaignNameByLead, crawlByLeadId]);
   const secureReadyCount = useMemo(() => leads.filter((l) => isReadyToMessage(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk)).length, [leads, campaignNameByLead, crawlByLeadId]);
   const storedCompanyTypes = useStoredCompanyTypes(useMemo(() => leads.map((l) => (l as { place_id?: string | null }).place_id ?? '').filter(Boolean), [leads]), ltdOnly);
   /* Opportunity score (2026-11-16, opportunityScore.ts, docs/OPPORTUNITY_SCORE.md): one band at a time, and "Has critical
@@ -2328,6 +2331,7 @@ export function OutreachTable({
     if (mobileFilter !== 'all') result = result.filter((lead) => ukMobileMatches(lead.phone, mobileFilter));
     if (ltdOnly) result = result.filter((lead) => isLtdOrLlpLead(lead as { id: string; address?: string | null; place_id?: string | null }, storedCompanyTypes.rows));
     if (readyView) result = result.filter((lead) => isReadyToMessage(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk));
+    if (wpRiskView) result = result.filter((lead) => isWordPressRiskReady(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk));
     /* Opportunity: the SAME result the row's cell draws (oppByLeadId), so the filter, the sort and the cell agree. */
     const oppOf = (lead: OutreachLead) => oppByLeadId.get(lead.id) ?? null;
     if (oppGroup !== 'all') result = result.filter((lead) => { const o = oppOf(lead); return !!o && oppGroupOf(o) === oppGroup; });
@@ -2379,7 +2383,7 @@ export function OutreachTable({
 
     /* Mobile / landline leads first, then freephone-only, then no number, then (shown) can't-call — the chosen sort kept within each. */
     return sortByCallable(result, callOfLead);
-  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, readyView, campaignNameByLead, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
+  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, readyView, wpRiskView, campaignNameByLead, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
   /* How many leads the "we can't call" line hides: counted on the list with every OTHER filter applied. */
   const cantCallCount = useMemo(() => showCantCall ? filteredAndSortedLeads.filter((l) => callOfLead(l).status === 'cannot').length : cantCallHidden(), [showCantCall, filteredAndSortedLeads, callOfLead]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3181,13 +3185,26 @@ export function OutreachTable({
               <Button
                 variant={readyView ? 'default' : 'outline'}
                 size="sm"
-                onClick={() => { setReadyView((v) => !v); setCurrentPage(1); }}
+                onClick={() => { setReadyView((v) => !v); setWpRiskView(false); setCurrentPage(1); }}
                 className={cn('h-8 text-xs', !readyView && 'bg-background')}
                 title={`Only: campaign "${READY_CAMPAIGN_NAME}", UK mobile (07), Security finding Yes, never messaged`}
                 data-testid="ready-to-message-toggle"
               >
                 <ShieldAlert className="h-3.5 w-3.5 mr-1.5" />
                 Ready to message ({secureReadyCount})
+              </Button>
+            )}
+            {!readOnly && (
+              <Button
+                variant={wpRiskView ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => { setWpRiskView((v) => !v); setReadyView(false); setCurrentPage(1); }}
+                className={cn('h-8 text-xs', !wpRiskView && 'bg-background')}
+                title={`Only: campaign "${READY_CAMPAIGN_NAME}", UK mobile (07), WordPress with an out-of-date plugin or core a major version behind (not a Security finding), never messaged`}
+                data-testid="wordpress-risk-toggle"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 mr-1.5" />
+                WordPress risk ({wpRiskCount})
               </Button>
             )}
             {/* ⭐ Interested toggle — starred leads only (isStarred), combinable with any status */}
@@ -3369,10 +3386,10 @@ export function OutreachTable({
         <SelectionModeBar className="px-3 py-2 border-b border-border/40" pageIds={pageLeadIds} allIds={allLeadIds} selected={selectedIds}
           onChange={setSelectedIds} allDisabled={!listComplete} allDisabledTitle="Unlocks when every lead has loaded" />
         {/* READY TO MESSAGE view (2026-12-08): one plain row per lead — name, type, the security finding in words, phone. No other badges here. */}
-        {readyView ? (
-          <div data-testid="ready-to-message-view">
+        {readyView || wpRiskView ? (
+          <div data-testid={wpRiskView ? 'wordpress-risk-view' : 'ready-to-message-view'}>
             <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border/40">
-              <p className="text-xs text-muted-foreground">{filteredAndSortedLeads.length} ready: campaign "{READY_CAMPAIGN_NAME}", UK mobile, security finding, never messaged.</p>
+              <p className="text-xs text-muted-foreground">{wpRiskView ? `${filteredAndSortedLeads.length} WordPress risk: campaign "${READY_CAMPAIGN_NAME}", UK mobile, WordPress out of date (not a Security finding), never messaged.` : `${filteredAndSortedLeads.length} ready: campaign "${READY_CAMPAIGN_NAME}", UK mobile, security finding, never messaged.`}</p>
               {!readOnly && onUpdateLead && (
                 <Button size="sm" className="h-8 text-xs" disabled={!listComplete || filteredAndSortedLeads.length === 0} onClick={() => { void handleQueueReady(); }} data-testid="ready-queue-all">
                   <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
@@ -3381,7 +3398,7 @@ export function OutreachTable({
               )}
             </div>
             {filteredAndSortedLeads.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground text-sm">Nobody is ready yet. A lead shows here once its site check finds a security problem.</div>
+              <div className="text-center py-8 text-muted-foreground text-sm">{wpRiskView ? 'Nobody here yet. A lead shows once its WordPress site check finds an out-of-date plugin or WordPress version.' : 'Nobody is ready yet. A lead shows here once its site check finds a security problem.'}</div>
             ) : (
               <ul className="divide-y divide-border/40">
                 {filteredAndSortedLeads.map((lead) => (
@@ -3389,7 +3406,7 @@ export function OutreachTable({
                     onClick={() => { onLeadClick(lead); setDetailLead(lead); }} data-testid="ready-row">
                     <span className="font-medium truncate">{lead.business_name}</span>
                     <span className="text-muted-foreground truncate">{lead.search_keyword || lead.category || ''}</span>
-                    <span className="text-amber-700 dark:text-amber-400">{readySecurityText(crawlByLeadId.get(lead.id)?.siteRisk)}</span>
+                    <span className="text-amber-700 dark:text-amber-400">{wpRiskView ? (wordPressRisk(crawlByLeadId.get(lead.id)?.siteRisk)?.reason ?? '') : readySecurityText(crawlByLeadId.get(lead.id)?.siteRisk)}</span>
                     <span className="tabular-nums text-muted-foreground">{lead.phone}</span>
                   </li>
                 ))}

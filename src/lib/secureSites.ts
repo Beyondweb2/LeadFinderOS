@@ -126,12 +126,38 @@ export function securityFindingMatches(risk: StoredSiteRisk | null | undefined, 
 export function securityLabels(risk: StoredSiteRisk | null | undefined): string[] {
   return [...new Set(splitFindings(risk).security.map((f) => SECURITY_KIND_LABELS[f.kind as SecurityKind]).filter(Boolean))];
 }
+/* ── WORDPRESS RISK (2026-12-08, feat/wordpress-risk-tier) — the honest second tier ──
+   The site runs WordPress AND (at least one out-of-date plugin OR core a whole major version behind the current one), but it is NOT a
+   Security finding (that always wins). Never: non-WordPress, "couldn't check", a site that did not answer, an unchecked site. Facts only
+   from the stored findings. View only: sends nothing. */
+export function wordPressRisk(risk: StoredSiteRisk | null | undefined): { reason: string } | null {
+  if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return null;
+  if (!risk.site_risk_findings.wordpress) return null;
+  if (securityFindingState(risk) !== 'no') return null; /* a Security finding wins: that lead is in the red tier */
+  if (siteDownState(risk) === 'yes') return null; /* did not answer / error page: never in either tier */
+  const all: SiteRiskFinding[] = risk.site_risk_findings.findings ?? [];
+  const plugins = all.filter((f) => f.kind === 'plugin');
+  const reasons: string[] = [];
+  const core = all.find((f) => f.kind === 'wordpress');
+  if (core) {
+    const v = /WordPress\s+([0-9]+(?:\.[0-9]+)*)/i.exec(core.text)?.[1] ?? risk.site_risk_findings.wordpress.version ?? null;
+    const latest = /current version is ([0-9]+(?:\.[0-9]+)*)/i.exec(core.text)?.[1] ?? null;
+    const maj = (x: string | null) => (x ? Number(/^(\d+)/.exec(x)?.[1]) : NaN);
+    if (v && latest && maj(v) < maj(latest)) reasons.push(`WordPress ${v.split('.').slice(0, 2).join('.')}, current ${latest.split('.').slice(0, 2).join('.')}`);
+  }
+  if (plugins.length) reasons.push(plugins.length === 1 ? '1 plugin out of date' : `${plugins.length} plugins out of date`);
+  return reasons.length ? { reason: reasons.join('; ') } : null;
+}
 /** THE OUTREACH BADGE (2026-12-08): red ONLY when Security finding = Yes, worded as what a visitor sees ("Not secure", "Warning page",
  *  "Old WordPress (2021)"); everything else is a grey "Minor notes". Display only: same stored data, same Security finding rule as the
  *  "Ready to message" view. A check that couldn't finish returns null (the caller keeps the old pill for it). */
-export function riskBadgeView(risk: StoredSiteRisk | null | undefined): { tone: 'red' | 'grey'; label: string } | null {
+export function riskBadgeView(risk: StoredSiteRisk | null | undefined): { tone: 'red' | 'amber' | 'grey'; label: string; reason?: string } | null {
   if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return null;
   const sec = splitFindings(risk).security;
+  if (!sec.length) {
+    const wp = wordPressRisk(risk);
+    if (wp) return { tone: 'amber', label: 'WordPress risk', reason: wp.reason };
+  }
   if (!sec.length) return { tone: 'grey', label: (risk.site_risk_findings.findings ?? []).length ? 'Minor notes' : 'No notes' };
   const words = (f: SiteRiskFinding): string => {
     if (f.kind === 'certificate') return 'Warning page';
