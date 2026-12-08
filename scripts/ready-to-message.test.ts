@@ -52,4 +52,15 @@ ok(/if \(!internal\) \{\s*const who = await requireAdmin/.test(fn), 'server mode
 const ot = read('src/components/OutreachTable.tsx');
 ok(/handleQueueForWhatsApp\(READY_TEMPLATE, \{ only: ids \}\)/.test(ot) && READY_OK(), 'queue-all reuses the existing bulk queue with the short opener');
 function READY_OK() { return read('src/lib/readyToMessage.ts').includes("'initial_contact_short'"); }
-if (f) { console.log(`\n${f} FAILED`); process.exit(1); } else console.log('\nall passed');
+
+/* Never messaged = no outbound WhatsApp / SMS in the message tables either (2026-12-08, Trelawney + Surfside) */
+const idLead = { ...lead, id: 'L1' };
+ok(isReadyToMessage(idLead, 'Secure sites – Dec', noHttps, new Set<string>()), 'no outbound message on record = still ready');
+ok(!isReadyToMessage(idLead, 'Secure sites – Dec', noHttps, new Set(['L1'])), 'an outbound WhatsApp or SMS on record = not ready, even with clean lead columns');
+ok(!isWordPressRiskReady(idLead, 'Secure sites – Dec', plugOnly, new Set(['L1'])) && isWordPressRiskReady(idLead, 'Secure sites – Dec', plugOnly, new Set(['L2'])), 'same for the WordPress risk view; other leads unaffected');
+ok(!isReadyToMessage(idLead, 'Secure sites – Dec', noHttps, null) && !isWordPressRiskReady(idLead, 'Secure sites – Dec', plugOnly, null), 'messages not read yet (or the read failed) = nothing shows as ready');
+const tbl = read('src/components/OutreachTable.tsx');
+ok(/whatsapp_messages/.test(read('src/hooks/useMessagedLeadIds.ts')) && /sms_messages/.test(read('src/hooks/useMessagedLeadIds.ts')) && /direction', 'outbound'/.test(read('src/hooks/useMessagedLeadIds.ts')), 'the message read covers outbound WhatsApp and SMS');
+ok(/isReadyToMessage\(.*messagedIds\)/.test(tbl) && /isWordPressRiskReady\(.*messagedIds\)/.test(tbl), 'the table passes the message read into both views');
+ok(!/window\.(confirm|alert)/.test(tbl) && !/window\.(confirm|alert)/.test(read('src/components/BulkAssignSelect.tsx')), 'Outreach bulk actions use the in-page confirm, not a native box');
+

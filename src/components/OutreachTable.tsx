@@ -149,7 +149,9 @@ import { useOpportunityAuditScores, useSuppressedLeadIds } from '@/hooks/useOppo
 import { SITE_SCORE_GROUP_LABELS, siteScoreGroupOf, siteScoreSortKey, siteScoreViewFor, type SiteScoreGroup } from '@/lib/siteScore';
 import { refreshLeadCrawlsSoon, useLeadCrawls } from '@/hooks/useLeadCrawls';
 import { useQueryClient } from '@tanstack/react-query';
-import { READY_CAMPAIGN_NAME, READY_TEMPLATE, isReadyToMessage, isWordPressRiskReady, readySecurityText, scanProgress } from '@/lib/readyToMessage';
+import { READY_CAMPAIGN_NAME, READY_TEMPLATE, isReadyCampaign, isReadyToMessage, isWordPressRiskReady, neverMessaged, readySecurityText, scanProgress } from '@/lib/readyToMessage';
+import { useMessagedLeadIds } from '@/hooks/useMessagedLeadIds';
+import { useConfirmDialog } from '@/hooks/useConfirmDialog';
 import { LeadDetailDialog, type LeadStepper, type WorkspaceTabInput } from './LeadDetailDialog';
 import { isWhatsAppWorthTrying, whatsAppCapabilityOf } from '@/lib/whatsAppCapability';
 import { isDemoLead } from '@/lib/demoLeads';
@@ -603,10 +605,14 @@ export function OutreachTable({
   const [ltdOnly, setLtdOnly] = useState(false);
   /* READY TO MESSAGE (2026-12-08, src/lib/readyToMessage.ts): campaign "Secure sites – Dec" + UK mobile + Security finding Yes + never messaged. A view only: it queues nothing by itself. */
   const [readyView, setReadyView] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   /* WORDPRESS RISK view (2026-12-08): same list, amber tier: WordPress + out-of-date plugin / core a major behind, NOT a Security finding. Exclusive with readyView. */
   const [wpRiskView, setWpRiskView] = useState(false);
-  const wpRiskCount = useMemo(() => leads.filter((l) => isWordPressRiskReady(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk)).length, [leads, campaignNameByLead, crawlByLeadId]);
-  const secureReadyCount = useMemo(() => leads.filter((l) => isReadyToMessage(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk)).length, [leads, campaignNameByLead, crawlByLeadId]);
+  /* "Never messaged" also checks the message tables (2026-12-08): any outbound WhatsApp or SMS counts, not just the lead's own columns. Null until read = nothing shows as ready. */
+  const readyCandidateIds = useMemo(() => leads.filter((l) => isReadyCampaign(campaignNameByLead?.[l.id]) && neverMessaged(l)).map((l) => l.id).sort(), [leads, campaignNameByLead]);
+  const messagedIds = useMessagedLeadIds(readyCandidateIds);
+  const wpRiskCount = useMemo(() => leads.filter((l) => isWordPressRiskReady(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk, messagedIds)).length, [leads, campaignNameByLead, crawlByLeadId, messagedIds]);
+  const secureReadyCount = useMemo(() => leads.filter((l) => isReadyToMessage(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk, messagedIds)).length, [leads, campaignNameByLead, crawlByLeadId, messagedIds]);
   const storedCompanyTypes = useStoredCompanyTypes(useMemo(() => leads.map((l) => (l as { place_id?: string | null }).place_id ?? '').filter(Boolean), [leads]), ltdOnly);
   /* Opportunity score (2026-11-16, opportunityScore.ts, docs/OPPORTUNITY_SCORE.md): one band at a time, and "Has critical
      website issues". View filters only: team only, nothing is skipped and no send changes. */
@@ -659,7 +665,7 @@ export function OutreachTable({
     const ids = leads.filter((l) => selectedIds.has(l.id) && !l.assigned_to_user_id && !isDemoLead(l.id)).map((l) => l.id).slice(0, CLAIM_BATCH_MAX);
     if (!ids.length) { toast({ title: 'Nothing to claim', description: 'Tick unassigned leads first.' }); return; }
     const over = selectedIds.size > CLAIM_BATCH_MAX ? ` (the first ${CLAIM_BATCH_MAX} of the ${selectedIds.size} ticked — press again for more)` : '';
-    if (!window.confirm(`Claim ${ids.length} unassigned lead${ids.length === 1 ? '' : 's'} as yours${over}? They move to My leads. Nobody is messaged.`)) return;
+    if (!(await confirm({ title: `Claim ${ids.length} unassigned lead${ids.length === 1 ? '' : 's'} as yours${over}?`, description: 'They move to My leads. Nobody is messaged.', confirmLabel: 'Claim', testId: 'claim-confirm' }))) return;
     setClaimBusy(true);
     let claimed = 0; const refused: string[] = [];
     for (const id of ids) {
@@ -1240,7 +1246,7 @@ export function OutreachTable({
     if (needsFullList()) return;
     const ids = filteredAndSortedLeads.map((l) => l.id);
     if (!ids.length) return;
-    if (!window.confirm(`Queue ${ids.length} lead${ids.length === 1 ? '' : 's'} for WhatsApp with the short opener (initial_contact_short)? They go out through the normal queue and its checks.`)) return;
+    if (!(await confirm({ title: `Queue ${ids.length} lead${ids.length === 1 ? '' : 's'} for WhatsApp with the short opener (initial_contact_short)?`, description: 'They go out through the normal queue and its checks.', confirmLabel: 'Queue', testId: 'queue-ready-confirm' }))) return;
     await handleQueueForWhatsApp(READY_TEMPLATE, { only: ids });
   };
   const handleBulkFindSocials = async () => {
@@ -1266,15 +1272,12 @@ export function OutreachTable({
     const ids = Array.from(selectedIds).filter((id) => !isDemoLead(id));
     if (!ids.length) return;
     const est = (ids.length * 0.035).toFixed(2);
-    if (!window.confirm(
-      `Enrich ${ids.length} selected lead${ids.length === 1 ? '' : 's'} — finds email, Facebook, Instagram & WhatsApp signal?
-
-` +
-      `~$0.035 each · up to ~$${est}. Our own records and each lead's website are checked first (free) — a lead that already has a confirmed Facebook, Instagram and an email is not bought again, and cached leads are free. Respects the $2/day enrichment cap — remaining leads are skipped if it's reached.
-
-` +
-      `Runs server-side: you can leave this page or close the browser. Progress shows in the banner; results save to your leads.`,
-    )) return;
+    if (!(await confirm({
+      title: `Enrich ${ids.length} selected lead${ids.length === 1 ? '' : 's'} — finds email, Facebook, Instagram & WhatsApp signal?`,
+      description: `~$0.035 each · up to ~$${est}. Our own records and each lead's website are checked first (free) — a lead that already has a confirmed Facebook, Instagram and an email is not bought again, and cached leads are free. Respects the $2/day enrichment cap — remaining leads are skipped if it's reached.\n\n` +
+        `Runs server-side: you can leave this page or close the browser. Progress shows in the banner; results save to your leads.`,
+      confirmLabel: 'Enrich', testId: 'enrich-confirm',
+    }))) return;
     const res = await onBulkJob('enrich', ids);
     if (res.ok) {
       toast({ title: `Bulk enrich started (${ids.length} leads)`, description: 'Running server-side — safe to leave this page.' });
@@ -2041,14 +2044,15 @@ export function OutreachTable({
 
   // Reset selected leads: fully wipe (outreach_leads + added-history) so they're
   // re-addable. Deliberate, confirmed — different from Remove which keeps the ledger.
-  const handleResetSelected = () => {
+  const handleResetSelected = async () => {
     if (needsFullList()) return;
     if (selectedIds.size === 0 || !onResetSelected) return;
     const n = selectedIds.size;
-    const ok = window.confirm(
-      `Reset ${n} lead${n === 1 ? '' : 's'}? This fully removes ${n === 1 ? 'it' : 'them'} and clears the ` +
-      `added-history, so they can be added again. Use this for test leads or to start over.`,
-    );
+    const ok = await confirm({
+      title: `Reset ${n} lead${n === 1 ? '' : 's'}?`,
+      description: `This fully removes ${n === 1 ? 'it' : 'them'} and clears the added-history, so they can be added again. Use this for test leads or to start over.`,
+      confirmLabel: 'Reset', testId: 'reset-confirm',
+    });
     if (!ok) return;
     onResetSelected(Array.from(selectedIds));
     setSelectedIds(new Set());
@@ -2330,8 +2334,8 @@ export function OutreachTable({
     if (wpFilter !== 'all') result = result.filter((lead) => wordPressMatches(crawlByLeadId.get(lead.id)?.siteRisk, wpFilter));
     if (mobileFilter !== 'all') result = result.filter((lead) => ukMobileMatches(lead.phone, mobileFilter));
     if (ltdOnly) result = result.filter((lead) => isLtdOrLlpLead(lead as { id: string; address?: string | null; place_id?: string | null }, storedCompanyTypes.rows));
-    if (readyView) result = result.filter((lead) => isReadyToMessage(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk));
-    if (wpRiskView) result = result.filter((lead) => isWordPressRiskReady(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk));
+    if (readyView) result = result.filter((lead) => isReadyToMessage(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk, messagedIds));
+    if (wpRiskView) result = result.filter((lead) => isWordPressRiskReady(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk, messagedIds));
     /* Opportunity: the SAME result the row's cell draws (oppByLeadId), so the filter, the sort and the cell agree. */
     const oppOf = (lead: OutreachLead) => oppByLeadId.get(lead.id) ?? null;
     if (oppGroup !== 'all') result = result.filter((lead) => { const o = oppOf(lead); return !!o && oppGroupOf(o) === oppGroup; });
@@ -2383,7 +2387,7 @@ export function OutreachTable({
 
     /* Mobile / landline leads first, then freephone-only, then no number, then (shown) can't-call — the chosen sort kept within each. */
     return sortByCallable(result, callOfLead);
-  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, readyView, wpRiskView, campaignNameByLead, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
+  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, readyView, wpRiskView, messagedIds, campaignNameByLead, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
   /* How many leads the "we can't call" line hides: counted on the list with every OTHER filter applied. */
   const cantCallCount = useMemo(() => showCantCall ? filteredAndSortedLeads.filter((l) => callOfLead(l).status === 'cannot').length : cantCallHidden(), [showCantCall, filteredAndSortedLeads, callOfLead]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -4262,6 +4266,8 @@ export function OutreachTable({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {confirmDialog}
 
       {/* The split's confirm step: every template's group and count, BEFORE anything is queued. Cancel is the default focus. */}
       <AlertDialog open={!!splitPlan} onOpenChange={(o) => { if (!o && !splitBusy) setSplitPlan(null); }}>

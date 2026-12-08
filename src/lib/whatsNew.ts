@@ -32,6 +32,14 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       removed: [],
       effect: 'Refilled queues start moving at the normal pace. Pacing, limits, send hours and the 10-minute gap are unchanged.'
     } },
+  { id: '2026-12-08-ready-views-confirm-messaged', date: '2026-12-08', title: 'Ready to message: already-messaged leads drop out, and the confirm is in-page', audience: 'admin',
+    body: 'A lead now counts as messaged if any outbound WhatsApp (template or free text, queued or sent from the Inbox) or SMS exists for it, so it leaves Ready to message and WordPress risk. Queue all for WhatsApp, Claim, Enrich and Reset now ask in the app instead of a browser pop-up box.',
+    report: {
+      added: [],
+      changed: ['Never messaged now also checks the WhatsApp and SMS message history.', 'Outreach bulk confirms use the in-page dialog.'],
+      removed: [],
+      effect: 'Nothing is sent by this. Leads that already got an opener no longer appear as ready.'
+    } },
   { id: '2026-12-08-wordpress-risk-tier', date: '2026-12-08', title: 'WordPress risk: a second, honest outreach tier', audience: 'admin',
     body: 'Outreach now has a WordPress risk view beside Ready to message: Secure sites – Dec, UK 07 mobile, never messaged, a WordPress site with an out-of-date plugin or WordPress a whole version behind, and NOT a security finding. These leads get an amber WordPress risk badge with the reason on hover. A real Security finding still shows red and stays in Ready to message. Wix, Squarespace, sites we could not check and sites that do not answer are in neither list.',
     report: {
