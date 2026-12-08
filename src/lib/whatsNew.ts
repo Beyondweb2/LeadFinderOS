@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-08-ready-to-message', date: '2026-12-08', title: 'Ready to message view, and Check site risk now runs on the server', audience: 'admin',
+    body: 'Outreach has a Ready to message button: only leads in the Secure sites – Dec campaign with a UK mobile, a real security finding and no message sent yet, each as one plain row (name, type, the problem in words, phone). Queue all for WhatsApp there uses the normal bulk queue with the short opener, after you confirm. Check site risk now hands the ticked leads to the server, which checks 6 at a time and keeps going if you close the tab; the button shows how many are done.',
+    report: {
+      added: ['Ready to message (N) view in Outreach with Queue all for WhatsApp.', 'Check site risk runs on the server, 6 at a time, with progress such as 8 of 15 done.'],
+      changed: [],
+      removed: [],
+      effect: 'The Secure sites list is one short page, and big site checks finish faster without keeping the tab open. Nothing is sent unless you press Queue all.'
+    } },
   { id: '2026-12-08-security-finding-reengage', date: '2026-12-08', title: 'New leads are checked automatically, and a security-finding template in the Inbox', audience: 'admin',
     body: 'Every new UK lead with a website now gets its website check within about 10 minutes, whichever way it was added. In the Inbox, Send a template has a new "Security finding" option: you can edit the website problem before it goes.',
     report: {
