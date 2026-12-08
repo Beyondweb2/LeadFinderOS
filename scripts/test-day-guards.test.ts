@@ -118,7 +118,8 @@ console.log("── Job 3: WhatsApp cap, pace and auto-pause ──");
   ok(!/^const DAILY_CAP = /m.test(q) && /const coldLeft = Math\.min\(\s+coldAllowanceLeft\(/.test(q), "the drip goes by what each country has left, not a constant");
   ok(/floorMin: pace\.gapFloorMin \}\)/.test(q), "the pacing floor is the admin-set floor, never under 2 minutes (2026-11-30: the even pace)");
   ok(/select\("min_gap_minutes, person_daily_limit_default, auto_paused_at, auto_pause_reason"\)/.test(q)
-    && /\.select\("next_send_at, paused"\)/.test(q), "the pace is read separately — the pause flag's own read is untouched");
+    /* 2026-12-08: + updated_at (when the stamp was written, docs/whatsapp-queue-stalled-2026-12-08.md); still no pace column in it. */
+    && /\.select\("next_send_at, paused, updated_at"\)/.test(q), "the pace is read separately — the pause flag's own read is untouched");
   const tick = q.slice(q.indexOf('skipped: "outside_window"'), q.indexOf('skipped: "cap_reached"'));
   ok(/queuePauseVerdict\(rows,/.test(tick) && /\.is\("user_id", null\)\.eq\("test_mode", false\)/.test(tick), "auto-pause runs in the tick, on the queue's own non-test sends, before any send");
   ok(/update\(\{ auto_paused_at: null, auto_pause_reason: null \}\)/.test(q), "Resume clears the auto-pause note");

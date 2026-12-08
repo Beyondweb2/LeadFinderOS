@@ -227,6 +227,18 @@ export function pacingStampMs(nowMs: number, gapMin: number): number {
   return nowMs + gapMin * 60_000 - TICK_SLACK_MS;
 }
 
+/* ⛔ A STAMP NEVER OUTLIVES THE QUEUE GROWING (2026-12-08, docs/whatsapp-queue-stalled-2026-12-08.md). next_send_at is written
+   only after a send, from the queue as it was THEN. At 08:53 one lead was left, so the rest of the day was spread over that one and
+   the next send went to 11:31 (the 180-minute ceiling, jittered); Paul queued 4 more at 09:33 and nothing went for two hours ("Not
+   moving since 09:33"). Each tick now caps the stored stamp at: the last send + the even-pace gap for the queue as it is NOW (no
+   jitter, so it does not flap; the admin floor and the 2-minute minimum still hold). It only ever brings a send EARLIER, never
+   later, and never sooner than the pace itself would have set had these leads been there at the last send. */
+export function effectiveNextSendMs(a: PaceInput & { storedMs: number | null; lastSendMs: number | null }): number | null {
+  if (a.storedMs == null || !Number.isFinite(a.storedMs)) return a.storedMs ?? null;
+  if (a.lastSendMs == null || !Number.isFinite(a.lastSendMs) || !(Math.floor(Number(a.toSend) || 0) > 0)) return a.storedMs;
+  return Math.min(a.storedMs, pacingStampMs(a.lastSendMs, evenPaceTargetMin(a)));
+}
+
 /** How many messages the queue will really try to send today: its depth, never more than the allowance left. */
 export function sendsLeftToday(queueDepth: number | null | undefined, allowanceLeft: number): number {
   const left = Math.max(0, Math.floor(Number(allowanceLeft) || 0));

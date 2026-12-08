@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-08-queue-stamp-regrow', date: '2026-12-08', title: 'WhatsApp queue no longer stalls after it runs empty and is refilled', audience: 'admin',
+    body: 'When the queue sent its last lead, it set the next send for an almost empty day (up to 3 hours away). Leads queued after that waited for it, which showed as "Not moving since…". The queue now works out the next send from the leads waiting now, so newly queued leads go at the normal pace.',
+    report: {
+      added: [],
+      changed: ['The next-send time is re-checked every minute against how many leads are waiting, and only ever brought earlier.'],
+      removed: [],
+      effect: 'Refilled queues start moving at the normal pace. Pacing, limits, send hours and the 10-minute gap are unchanged.'
+    } },
   { id: '2026-12-08-risk-badge-matches-ready', date: '2026-12-08', title: 'The Site risk badge now matches Security finding', audience: 'admin',
     body: 'In Outreach the red badge now appears only for a real security finding, in plain words such as Not secure, Warning page or Old WordPress (2021). Everything else is a grey Minor notes badge, and the hover still lists the notes. This matches the Ready to message view, so an old plugin or a slightly old WordPress no longer shows red.',
     report: {
