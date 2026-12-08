@@ -76,6 +76,13 @@ export function wpYearsBehind(version: string, checkedAtIso: string): number | n
   return Math.floor(months / 12);
 }
 
+/** The year the WordPress branch was released (display only), or null when the branch is not in the list. */
+export function wpReleaseYear(version: string): number | null {
+  const m = /^(\d+)\.(\d+)/.exec(version);
+  const rel = m ? WP_RELEASED[`${m[1]}.${m[2]}`] : undefined;
+  return rel ? Number(rel.split('-')[0]) : null;
+}
+
 export interface SiteCheckLine { level: Exclude<SiteRiskLevel, 'low'>; text: string }
 export const SITE_CHECK_MAX_FINDINGS = 3;
 
