@@ -7,6 +7,7 @@ import { useTeamDirectory } from '@/hooks/useSalesCrm';
 import { leadRpc } from '@/lib/leadRpc';
 import { notifyLeadChanged } from '@/lib/leadSync';
 import { refusalText } from '@/lib/salesCrm';
+import { useConfirmDialog } from '@/hooks/useConfirmDialog';
 
 /* ASSIGN THE SELECTED LEADS TO A TEAMMATE — ADMIN ONLY (Paul, 2026-09-29: "I have some interested that
    went cold that I want others to pick up").
@@ -20,11 +21,12 @@ export function BulkAssignSelect({ ids, onDone }: { ids: string[]; onDone: () =>
   const { user } = useAuth();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirmDialog();
   const members = (team.data ?? []).filter((m) => m.status === 'active' && m.role && m.user_id !== user?.id);
   const run = async (to: string) => {
     if (!ids.length) return;
     const name = team.byId.get(to)?.display_name ?? 'them';
-    if (!window.confirm(`Assign ${ids.length} lead${ids.length === 1 ? '' : 's'} to ${name}? They'll get a notification and the lead${ids.length === 1 ? '' : 's'} will show in their Outreach and WhatsApp.`)) return;
+    if (!(await confirm({ title: `Assign ${ids.length} lead${ids.length === 1 ? '' : 's'} to ${name}?`, description: `They'll get a notification and the lead${ids.length === 1 ? '' : 's'} will show in their Outreach and WhatsApp.`, confirmLabel: 'Assign', testId: 'bulk-assign-confirm' }))) return;
     setBusy(true);
     let moved = 0; let unchanged = 0; const refused: string[] = [];
     for (const id of ids) {
@@ -41,6 +43,8 @@ export function BulkAssignSelect({ ids, onDone }: { ids: string[]; onDone: () =>
     onDone();
   };
   return (
+    <>
+    {dialog}
     <Select value="" onValueChange={(v) => void run(v)} disabled={busy || members.length === 0}>
       <SelectTrigger className="h-8 w-[170px] bg-background text-xs" aria-label="Assign the selected leads to a teammate" data-testid="bulk-assign">
         {busy ? <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Assigning…</span> : <SelectValue placeholder={`Assign to… (${ids.length})`} />}
@@ -49,5 +53,6 @@ export function BulkAssignSelect({ ids, onDone }: { ids: string[]; onDone: () =>
         {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.display_name}</SelectItem>)}
       </SelectContent>
     </Select>
+    </>
   );
 }
