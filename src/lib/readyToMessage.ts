@@ -1,5 +1,5 @@
 import { isPlausibleUkMobile } from './smsStatus.ts';
-import { securityFindingState, securityLabels, splitFindings, findingLabel } from './secureSites.ts';
+import { securityFindingState, securityLabels, splitFindings, findingLabel, wordPressRisk } from './secureSites.ts';
 import type { StoredSiteRisk } from './siteRisk.ts';
 
 /* ══ READY TO MESSAGE (2026-12-08, feat/ready-to-message) — the short list for the Secure sites push ══
@@ -29,6 +29,11 @@ export function isReadyToMessage(l: ReadyLeadFacts, campaignName: string | null 
   return isReadyCampaign(campaignName) && isPlausibleUkMobile(l.phone ?? null) && securityFindingState(risk) === 'yes' && neverMessaged(l);
 }
 
+/** WORDPRESS RISK view (2026-12-08): same list as Ready to message, but WordPress risk (secureSites.wordPressRisk) instead of Security finding.
+ *  A Security finding lead is never here (it is in Ready to message). Nothing is sent by this. */
+export function isWordPressRiskReady(l: ReadyLeadFacts, campaignName: string | null | undefined, risk: StoredSiteRisk | null | undefined): boolean {
+  return isReadyCampaign(campaignName) && isPlausibleUkMobile(l.phone ?? null) && !!wordPressRisk(risk) && neverMessaged(l);
+}
 /** The security finding in plain words, most serious first, for the one-line row. Only real security findings (never SEO / speed notes). */
 export function readySecurityText(risk: StoredSiteRisk | null | undefined): string {
   const sec = splitFindings(risk).security;

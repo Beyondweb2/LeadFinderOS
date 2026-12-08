@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-08-wordpress-risk-tier', date: '2026-12-08', title: 'WordPress risk: a second, honest outreach tier', audience: 'admin',
+    body: 'Outreach now has a WordPress risk view beside Ready to message: Secure sites – Dec, UK 07 mobile, never messaged, a WordPress site with an out-of-date plugin or WordPress a whole version behind, and NOT a security finding. These leads get an amber WordPress risk badge with the reason on hover. A real Security finding still shows red and stays in Ready to message. Wix, Squarespace, sites we could not check and sites that do not answer are in neither list.',
+    report: {
+      added: ['WordPress risk badge (amber) and view, with the same Queue all for WhatsApp button.'],
+      changed: [],
+      removed: [],
+      effect: 'A second list of honest outreach targets. The Security finding rule, the scan and the sending code are unchanged.'
+    } },
   { id: '2026-12-08-risk-badge-matches-ready', date: '2026-12-08', title: 'The Site risk badge now matches Security finding', audience: 'admin',
     body: 'In Outreach the red badge now appears only for a real security finding, in plain words such as Not secure, Warning page or Old WordPress (2021). Everything else is a grey Minor notes badge, and the hover still lists the notes. This matches the Ready to message view, so an old plugin or a slightly old WordPress no longer shows red.',
     report: {

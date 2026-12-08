@@ -30,7 +30,7 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
   const pf = plainFindings(risk);
   /* Red only for a real Security finding, worded as what a visitor sees; everything else grey. A check that couldn't finish keeps the old pill. */
   const badge = riskBadgeView(risk);
-  const cls = badge ? (badge.tone === 'red' ? PILL.high : 'border-border bg-muted/50 text-muted-foreground') : PILL[view.level];
+  const cls = badge ? (badge.tone === 'red' ? PILL.high : badge.tone === 'amber' ? PILL.medium : 'border-border bg-muted/50 text-muted-foreground') : PILL[view.level];
   const label = badge ? badge.label : view.label;
   return (
     <TooltipProvider delayDuration={150}>
@@ -42,7 +42,7 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs" data-testid="site-risk-hover">
-          {pf.lines.length ? (
+          {badge?.reason ? <span data-testid="wp-risk-reason">{badge.reason}</span> : pf.lines.length ? (
             <ul className="space-y-1">{pf.lines.map((l, i) => <li key={i} className="flex gap-1.5"><span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', DOT[l.level])} aria-hidden />{l.text}</li>)}</ul>
           ) : view.summary}
           {pf.minor > 0 && pf.lines.length > 0 && <span className="mt-1 block text-muted-foreground">+ {pf.minor} minor note{pf.minor === 1 ? '' : 's'} in the lead panel</span>}
