@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-08-risk-badge-matches-ready', date: '2026-12-08', title: 'The Site risk badge now matches Security finding', audience: 'admin',
+    body: 'In Outreach the red badge now appears only for a real security finding, in plain words such as Not secure, Warning page or Old WordPress (2021). Everything else is a grey Minor notes badge, and the hover still lists the notes. This matches the Ready to message view, so an old plugin or a slightly old WordPress no longer shows red.',
+    report: {
+      added: [],
+      changed: ['Site risk badge: red only for a real security finding, with its label; grey Minor notes otherwise.'],
+      removed: [],
+      effect: 'The badge no longer disagrees with Ready to message. Nothing about the checks or the Site risk filter changed.'
+    } },
   { id: '2026-12-08-ready-to-message', date: '2026-12-08', title: 'Ready to message view, and Check site risk now runs on the server', audience: 'admin',
     body: 'Outreach has a Ready to message button: only leads in the Secure sites – Dec campaign with a UK mobile, a real security finding and no message sent yet, each as one plain row (name, type, the problem in words, phone). Queue all for WhatsApp there uses the normal bulk queue with the short opener, after you confirm. Check site risk now hands the ticked leads to the server, which checks 6 at a time and keeps going if you close the tab; the button shows how many are done.',
     report: {

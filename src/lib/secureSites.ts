@@ -2,7 +2,7 @@ import { isPlausibleUkMobile } from './smsStatus.ts';
 import { companyTypeOf, isCompanyTypeTarget } from './companyType.ts';
 import type { CompaniesHouseCheckRow } from './companiesHouse.ts';
 import type { SiteRiskFinding, StoredSiteRisk } from './siteRisk.ts';
-import { wpMajorBehind } from './siteCheckReport.ts';
+import { wpMajorBehind, wpReleaseYear } from './siteCheckReport.ts';
 
 /* ══ SECURE SITES OUTREACH (2026-12-07, feat/secure-sites-pipeline) — security-pain outreach that needs no AI audit ══
    Team-only view helpers: the Outreach filters (WordPress yes/no, UK mobile 07 yes/no, Ltd / LLP only) and the plain-English
@@ -125,6 +125,25 @@ export function securityFindingMatches(risk: StoredSiteRisk | null | undefined, 
 /** Short labels of the security problems found (de-duplicated), for the panel's one-line summary. */
 export function securityLabels(risk: StoredSiteRisk | null | undefined): string[] {
   return [...new Set(splitFindings(risk).security.map((f) => SECURITY_KIND_LABELS[f.kind as SecurityKind]).filter(Boolean))];
+}
+/** THE OUTREACH BADGE (2026-12-08): red ONLY when Security finding = Yes, worded as what a visitor sees ("Not secure", "Warning page",
+ *  "Old WordPress (2021)"); everything else is a grey "Minor notes". Display only: same stored data, same Security finding rule as the
+ *  "Ready to message" view. A check that couldn't finish returns null (the caller keeps the old pill for it). */
+export function riskBadgeView(risk: StoredSiteRisk | null | undefined): { tone: 'red' | 'grey'; label: string } | null {
+  if (!risk?.site_risk || !risk.site_risk_findings || couldntCheck(risk)) return null;
+  const sec = splitFindings(risk).security;
+  if (!sec.length) return { tone: 'grey', label: (risk.site_risk_findings.findings ?? []).length ? 'Minor notes' : 'No notes' };
+  const words = (f: SiteRiskFinding): string => {
+    if (f.kind === 'certificate') return 'Warning page';
+    if (f.kind === 'wordpress') {
+      const v = /WordPress\s+([0-9]+(?:\.[0-9]+)*)/i.exec(f.text)?.[1] ?? risk.site_risk_findings?.wordpress?.version ?? null;
+      const y = v ? wpReleaseYear(v) : null;
+      return y ? `Old WordPress (${y})` : 'Old WordPress';
+    }
+    return SECURITY_KIND_LABELS[f.kind as SecurityKind] ?? findingLabel(f);
+  };
+  const labels = [...new Set(sec.map(words))];
+  return { tone: 'red', label: labels.length > 1 ? `${labels[0]} +${labels.length - 1}` : labels[0] };
 }
 /** ⛔ security_finding_reengage {{2}} SUGGESTION (2026-12-08): the lead's most serious REAL security finding in plain words, as a clause that
  *  follows "…noticed" (e.g. "your website shows visitors a "Not secure" warning"). Only a finding that counts as Security finding Yes

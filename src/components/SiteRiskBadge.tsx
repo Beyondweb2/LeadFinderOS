@@ -8,7 +8,7 @@ import { siteCheckLinkAllowed, siteCheckLines, siteCheckUrl } from '@/lib/siteCh
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
-import { couldntCheck, findingLabel, plainFindings, securityFindingState, securityLabels, siteDownState, splitFindings } from '@/lib/secureSites';
+import { couldntCheck, findingLabel, plainFindings, riskBadgeView, securityFindingState, securityLabels, siteDownState, splitFindings } from '@/lib/secureSites';
 import { siteRiskPillView, SITE_RISK_LEVEL_LABELS, type SiteRiskFinding, type SiteRiskLevel, type StoredSiteRisk } from '@/lib/siteRisk';
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -28,13 +28,17 @@ export function SiteRiskPill({ risk }: { risk: StoredSiteRisk | null | undefined
   const view = siteRiskPillView(risk);
   if (!view) return null;
   const pf = plainFindings(risk);
+  /* Red only for a real Security finding, worded as what a visitor sees; everything else grey. A check that couldn't finish keeps the old pill. */
+  const badge = riskBadgeView(risk);
+  const cls = badge ? (badge.tone === 'red' ? PILL.high : 'border-border bg-muted/50 text-muted-foreground') : PILL[view.level];
+  const label = badge ? badge.label : view.label;
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[10px] font-semibold', PILL[view.level])}
-            data-testid="site-risk-pill" data-level={view.level} aria-label={`${view.label}. ${view.summary}`}>
-            <ShieldAlert className="h-3 w-3" aria-hidden />{view.label}
+          <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[10px] font-semibold', cls)}
+            data-testid="site-risk-pill" data-level={view.level} data-tone={badge?.tone ?? 'old'} aria-label={`${label}. ${view.summary}`}>
+            <ShieldAlert className="h-3 w-3" aria-hidden />{label}
           </span>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs" data-testid="site-risk-hover">
