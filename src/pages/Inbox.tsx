@@ -73,6 +73,8 @@ import { INBOX_DASHBOARD_GROUP_LABEL, INBOX_DASHBOARD_TEMPLATES, inboxDashboardS
 import { cleanNeededItem, DASHBOARD_TEMPLATES, dashboardGreeting, NEEDED_ITEM_MAX } from '@/lib/dashboardTemplates';
 import { prospectOnlyLead, prospectOnlyNumber } from '@/lib/prospectOnly';
 import { useLeadSalesState } from '@/hooks/useLeadSalesState';
+import { useLeadSiteRisk } from '@/hooks/useLeadCrawls';
+import { securityFindingSentence } from '@/lib/secureSites';
 import { salesStateOf, pillStatusOf } from '@/lib/leadState';
 import { statusPillFor, type StatusPillKey, type StatusPillTone } from '@/lib/inboxStatusPill';
 import { pipelineStatusLabel } from '@/components/PipelineStatusBadge';
@@ -1008,6 +1010,19 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
   }, [active?.key, active?.lastInboundAt]);
 
   const activeLead = active?.leadId ? leads.find((l) => l.id === active.leadId) : undefined;
+  /* security_finding_reengage {{2}} (2026-12-08): the lead's stored security finding in plain words, offered as an EDITABLE suggestion
+     (only read when that template is picked). The server cleans whatever the sender sends (cleanNeededItem). */
+  const { risk: activeSiteRisk } = useLeadSiteRisk(active?.leadId, template === 'security_finding_reengage');
+  const securitySuggestion = securityFindingSentence(activeSiteRisk);
+  const securityPrefilledFor = useRef('');
+  useEffect(() => {
+    if (template !== 'security_finding_reengage' || !active?.leadId || !securitySuggestion) return;
+    const k = active.leadId + '|' + securitySuggestion;
+    if (securityPrefilledFor.current === k) return;
+    securityPrefilledFor.current = k;
+    setNeededItem(securitySuggestion);
+    setPreviewResult(null);
+  }, [template, active?.leadId, securitySuggestion]);
   /* "Assign to me" on the open conversation's lead: the admin's assign_lead_with_brief to themself, or a salesperson's atomic claim_lead (an unowned lead only). The server decides; a refusal is shown, not hidden. */
   const assignActiveToMe = async () => {
     const leadId = active?.leadId;
@@ -1713,7 +1728,7 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
       const d = dashboardPickable(name);
       if (!d.ok || !needsTypedItem(name)) return d;
       const c = cleanNeededItem(neededItem);
-      return c.ok ? d : { ok: false, reason: 'reason' in c && c.reason === 'needed_item_too_long' ? `Keep what you need under ${NEEDED_ITEM_MAX} characters.` : 'Type what you need from them first.' };
+      return c.ok ? d : { ok: false, reason: 'reason' in c && c.reason === 'needed_item_too_long' ? `Keep it under ${NEEDED_ITEM_MAX} characters.` : name === 'security_finding_reengage' ? 'Type the website problem in plain words first.' : 'Type what you need from them first.' };
     }
     /* gone_cold (src/lib/goneCold.ts): only this one-lead screen can judge the thread, so only it supplies the verdict (a text greys it: smsTemplateAvailability).
        The server re-checks everything (Meta's live status, opt-outs, Do Not Contact, the thread) before it sends. */
@@ -1892,7 +1907,12 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
         <div className="mt-1.5 space-y-1.5 rounded-md border border-border/60 bg-muted/30 p-2 text-[11px]" data-testid="picker-dashboard-values">
           {needsTypedItem(template) && (
             <Input value={neededItem} maxLength={NEEDED_ITEM_MAX} onChange={(e) => { setNeededItem(e.target.value); setPreviewResult(null); }}
-              placeholder="What do you need from them? e.g. your logo and two photos of your work" className="h-8 text-xs" data-testid="picker-needed-item" />
+              placeholder={template === 'security_finding_reengage' ? 'The website problem in plain words, e.g. your website shows visitors a "Not secure" warning' : 'What do you need from them? e.g. your logo and two photos of your work'} className="h-8 text-xs" data-testid="picker-needed-item" />
+          )}
+          {template === 'security_finding_reengage' && (
+            <p className="text-muted-foreground" data-testid="picker-security-note">
+              {securitySuggestion ? 'Pre-filled from this lead’s stored website check — edit it if you want it said differently.' : 'No security finding is stored for this lead — type the website problem in plain words.'}
+            </p>
           )}
           {(() => {
             const words = dashboardTemplatePreview(template, { business: activeLead?.business_name ?? '', greeting: dashboardGreeting(activeLead?.contact_name, activeLead?.business_name ?? ''),
@@ -1904,7 +1924,7 @@ const ConversationInbox = ({ channel }: { channel: InboxChannel }) => {
             {(DASHBOARD_TEMPLATES[template].vars as readonly string[]).includes('greeting_name')
               ? <span className="text-foreground">Name: {dashboardGreeting(activeLead?.contact_name, activeLead?.business_name ?? '') || '—'}</span>
               : <span className="text-foreground">Business name: {activeLead?.business_name || '—'}</span>}
-            {needsTypedItem(template) && <span className="text-foreground"> · Item needed: {neededItem.trim() || '(type it above)'}</span>}
+            {needsTypedItem(template) && <span className="text-foreground"> · {template === 'security_finding_reengage' ? 'Website problem' : 'Item needed'}: {neededItem.trim() || '(type it above)'}</span>}
           </p>
         </div>
       )}

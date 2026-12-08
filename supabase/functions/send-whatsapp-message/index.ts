@@ -223,7 +223,7 @@ Deno.serve(async (req) => {
       body.template_name = r.kind === "template" ? r.template_name : null;
       body.allow_resend = r.allow_resend === true; body.link_variant = r.link_variant; body.mode = undefined; body.via = undefined;
       /* needs_from_you's {{2}} is read back from the row's stored line (the exact inverse of how it was written). */
-      body.template_vars = r.kind === "template" && r.template_name === "needs_from_you" ? { needed_item: neededItemFromTranscript(r.body) } : undefined;
+      body.template_vars = r.kind === "template" && (r.template_name === "needs_from_you" || r.template_name === "security_finding_reengage") ? { needed_item: neededItemFromTranscript(r.body) } : undefined;
     }
 
     // --- Auth the operator: a signed-in team member with a role (admin or sales) ---

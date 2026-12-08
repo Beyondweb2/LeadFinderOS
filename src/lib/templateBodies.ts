@@ -432,6 +432,7 @@ export const READABLE_TEMPLATE_BODIES: Record<string, TemplateBodyFn> = {
   questionnaire_domain_help: (b) => dashboardTemplateTranscript('questionnaire_domain_help', { business: b }),
   questionnaire_payment_help: (b) => dashboardTemplateTranscript('questionnaire_payment_help', { business: b }),
   needs_from_you: (b, _u, _t, _c, first) => dashboardTemplateTranscript('needs_from_you', { business: b, greeting: first }),
+  security_finding_reengage: (b, _u, _t, _c, first) => dashboardTemplateTranscript('security_finding_reengage', { business: b, greeting: first }),
   agency_access: (b, _u, _t, _c, first) => dashboardTemplateTranscript('agency_access', { business: b, greeting: first }),
   agreement_next_steps: (b, _u, _t, _c, first) => dashboardTemplateTranscript('agreement_next_steps', { business: b, greeting: first }),
   nudge_24h: (b) => dashboardTemplateTranscript('nudge_24h', { business: b }),

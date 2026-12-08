@@ -28,6 +28,7 @@ export const NEEDS_TEMPLATES: Readonly<Record<NeedsTemplateKey, NeedsTemplate>> 
   questionnaire_domain_help: { key: 'questionnaire_domain_help', label: 'Send domain help', ukOnly: true, vars: ['name'] },
   questionnaire_payment_help: { key: 'questionnaire_payment_help', label: 'Send payment help', ukOnly: true, vars: ['name'] },
   needs_from_you: { key: 'needs_from_you', label: 'Send what we need', ukOnly: true, vars: ['greeting_name', 'needed_item'] },
+  security_finding_reengage: { key: 'security_finding_reengage', label: 'Send security finding', ukOnly: true, vars: ['greeting_name', 'needed_item'] },
   agency_access: { key: 'agency_access', label: 'Send agency access', ukOnly: true, vars: ['greeting_name'] },
   agreement_next_steps: { key: 'agreement_next_steps', label: 'Send agreement & next steps', ukOnly: true, vars: ['greeting_name'] },
   nudge_24h: { key: 'nudge_24h', label: 'Send 24h nudge', ukOnly: false, vars: ['name'] },

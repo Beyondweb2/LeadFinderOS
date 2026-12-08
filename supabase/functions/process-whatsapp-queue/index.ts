@@ -457,6 +457,7 @@ const TEMPLATES: Record<string, { lang: string; vars: TemplateVar[] }> = {
   questionnaire_domain_help: { lang: "en", vars: ["name"] },
   questionnaire_payment_help: { lang: "en", vars: ["name"] },
   needs_from_you: { lang: "en", vars: ["greeting_name", "needed_item"] },
+  security_finding_reengage: { lang: "en", vars: ["greeting_name", "needed_item"] },
   agency_access: { lang: "en", vars: ["greeting_name"] },
   agreement_next_steps: { lang: "en", vars: ["greeting_name"] },
   nudge_24h: { lang: "en", vars: ["name"] },

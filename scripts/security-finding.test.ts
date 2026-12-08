@@ -1,6 +1,6 @@
 /* Security finding filter (2026-12-07, feat/security-finding-filter): Yes only for a REAL security problem, never SEO / speed / hygiene. */
 import { readFileSync } from "node:fs";
-import { isSecurityFinding, siteDownMatches, siteDownState, securityFindingMatches, securityFindingState, securityLabels, splitFindings } from "../src/lib/secureSites.ts";
+import { securityFindingSentence, isSecurityFinding, siteDownMatches, siteDownState, securityFindingMatches, securityFindingState, securityLabels, splitFindings } from "../src/lib/secureSites.ts";
 
 let f = 0;
 const ok = (c: boolean, l: string) => { if (!c) f++; console.log(`${c ? "PASS" : "FAIL"} ${l}`); };
@@ -55,6 +55,14 @@ ok(!/whatsapp|send-sms|send-email|queue/i.test(fn.replace(/\/\*[\s\S]*?\*\//g, "
 ok(/site_risk_scan_settings/.test(fn) && /gate\.stopped !== false/.test(fn) && /action: act, stopped/.test(fn), "stop switch: read before every batch, unreadable = stopped, admin can stop / resume / status");
 const mig2 = readFileSync(new URL("../supabase/migrations/20270104090000_site_risk_scan_stop.sql", import.meta.url), "utf8");
 ok(/enable row level security/.test(mig2) && /revoke all on public\.site_risk_scan_settings from anon, authenticated/.test(mig2) && !/drop |delete |truncate /i.test(mig2), "stop-switch migration is additive, RLS on, service role only");
+
+/* security_finding_reengage {{2}} suggestion (2026-12-08): plain words, only for a real security finding, never "hacked". */
+ok(securityFindingSentence(risk([F("no-https", "https", "high")])) === 'your website shows visitors a "Not secure" warning', "no HTTPS reads as a Not secure warning");
+ok(securityFindingSentence(risk([F("cert", "certificate", "high")])) === "your website shows visitors a security warning page", "certificate error reads as a security warning page");
+ok(/spam content/.test(securityFindingSentence(risk([F("spam", "hidden_spam", "high")]))) && !/hack/i.test(securityFindingSentence(risk([F("spam", "hidden_spam", "high")]))), "hidden spam says spam, never hacked");
+ok(securityFindingSentence(risk([F("slow", "slow", "medium"), F("hdr", "headers", "low")])) === "", "SEO / speed / header notes give no suggestion");
+ok(securityFindingSentence(null) === "" && securityFindingSentence({ site_risk: "high", site_risk_at: "2026-12-07T12:00:00Z", site_risk_findings: { version: 1, findings: [F("no-https", "https", "high")], couldntCheck: true } } as never) === "", "unchecked / couldn't check = no suggestion");
+ok(securityFindingSentence(risk([F("no-https", "https", "high"), F("cert", "certificate", "high")])).includes("security warning page"), "the most serious finding wins");
 
 console.log(f ? `\n${f} FAILED` : "\nALL PASSED");
 process.exit(f ? 1 : 0);

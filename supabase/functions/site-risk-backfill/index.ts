@@ -173,6 +173,25 @@ Deno.serve(async (req) => {
     if (sb.scan === true) {
       const { data: gate } = await service.from("site_risk_scan_settings").select("stopped").eq("id", true).maybeSingle();
       if (!gate || gate.stopped !== false) return json({ ok: true, scan: true, stopped: true, checked: 0, chained: false });
+      /* NEW-LEAD SWEEP (2026-12-07, feat/secure-sites-autopilot): `{scan:true, recent:true}` — UK leads with a website, added in the last
+         3 days, with NO stored check yet: a quick crawl-check each (writes the check AND the risk). Called every 10 minutes by pg_cron
+         (invoke_site_risk_new_leads) only when it has work. One bounded batch, never chains, same stop switch as above (read first). */
+      if ((sb as { recent?: boolean }).recent === true) {
+        const since = new Date(Date.now() - 3 * 86_400_000).toISOString();
+        const { data: nd, error: ne } = await service.from("outreach_leads").select("id, website")
+          .in("country", UK).not("website", "is", null).neq("website", "").gte("created_at", since).order("created_at", { ascending: true }).limit(60);
+        if (ne) return json({ ok: false, error: "read_failed", detail: ne.message }, 500);
+        const cand = ((nd ?? []) as { id: string; website: string | null }[]).filter((l) => hasCheckableWebsite(l.website));
+        const { data: have } = cand.length ? await service.from("lead_crawl_checks").select("lead_id").in("lead_id", cand.map((l) => l.id)) : { data: [] };
+        const haveSet = new Set(((have ?? []) as { lead_id: string }[]).map((r) => r.lead_id));
+        const work = cand.filter((l) => !haveSet.has(l.id)).slice(0, SCAN_MAX_LIMIT).map((l) => l.id);
+        const res = { checked: 0, done: 0, failed: 0, heavy: 0 };
+        if (!dry) {
+          const lane = async () => { for (let id = work.shift(); id; id = work.shift()) { res.checked++; const r = await crawlOne(id); res[r === "ok" ? "done" : r === "heavy" ? "heavy" : "failed"]++; await new Promise((rr) => setTimeout(rr, SCAN_GAP_MS)); } };
+          await Promise.all([lane(), lane()]);
+        } else res.checked = work.length;
+        return json({ ok: true, scan: true, recent: true, dry_run: dry, ...res, chained: false });
+      }
       const phase: ScanPhase = sb.phase === "mobile" || sb.phase === "rest" ? sb.phase : "stored";
       const batchLimit = Math.max(1, Math.min(SCAN_MAX_LIMIT, Math.floor(Number(sb.limit) || SCAN_LIMIT)));
       const batchesLeft = Math.max(0, Math.min(SCAN_MAX_BATCHES, Math.floor(Number(sb.max_batches) || 2_000)));

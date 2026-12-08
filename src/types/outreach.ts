@@ -719,6 +719,7 @@ const SERVER_ONLY_TEMPLATE_LABELS: Record<string, string> = {
   questionnaire_domain_help: 'Domain help (dashboard)',
   questionnaire_payment_help: 'Payment help (dashboard)',
   needs_from_you: 'What we need from you (dashboard)',
+  security_finding_reengage: 'Security finding re-engage (dashboard)',
   agency_access: 'Agency access (dashboard)',
   agreement_next_steps: 'Agreement and next steps (dashboard)',
   nudge_24h: '24-hour nudge (dashboard)',

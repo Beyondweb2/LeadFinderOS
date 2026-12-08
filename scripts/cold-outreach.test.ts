@@ -126,6 +126,7 @@ const EXPECTED_CONTINUATIONS = [
   "questionnaire_domain_help",
   "questionnaire_payment_help",
   "needs_from_you",
+  "security_finding_reengage",
   "agency_access",
   "agreement_next_steps",
   "nudge_24h",
