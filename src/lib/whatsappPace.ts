@@ -230,13 +230,22 @@ export function pacingStampMs(nowMs: number, gapMin: number): number {
 /* ⛔ A STAMP NEVER OUTLIVES THE QUEUE GROWING (2026-12-08, docs/whatsapp-queue-stalled-2026-12-08.md). next_send_at is written
    only after a send, from the queue as it was THEN. At 08:53 one lead was left, so the rest of the day was spread over that one and
    the next send went to 11:31 (the 180-minute ceiling, jittered); Paul queued 4 more at 09:33 and nothing went for two hours ("Not
-   moving since 09:33"). Each tick now caps the stored stamp at: the last send + the even-pace gap for the queue as it is NOW (no
-   jitter, so it does not flap; the admin floor and the 2-minute minimum still hold). It only ever brings a send EARLIER, never
-   later, and never sooner than the pace itself would have set had these leads been there at the last send. */
-export function effectiveNextSendMs(a: PaceInput & { storedMs: number | null; lastSendMs: number | null }): number | null {
+   moving since 09:33"). Each tick now caps the stored stamp at: the last send + the LONGEST gap the even pace could set for the
+   queue as it is NOW (the target stretched by the full jitter, rounded up, + 1 minute; deterministic, so it does not flap). So on
+   a normal day the cap never bites and the pace is exactly as before; it only brings a send EARLIER once the queue has grown,
+   never later, and never under the admin floor or the 2-minute minimum. */
+export function longestPaceGapMin(a: PaceInput): number {
+  return Math.min(PACE_MAX_GAP_MIN, Math.ceil(evenPaceTargetMin(a) * (1 + PACE_JITTER)) + 1);
+}
+/** The window figures are NOW's; the gap is measured as the pace saw the day at the last send (the day shrinking since must not
+ *  make the cap bite on its own). */
+export function effectiveNextSendMs(a: PaceInput & { storedMs: number | null; lastSendMs: number | null; nowMs?: number }): number | null {
   if (a.storedMs == null || !Number.isFinite(a.storedMs)) return a.storedMs ?? null;
   if (a.lastSendMs == null || !Number.isFinite(a.lastSendMs) || !(Math.floor(Number(a.toSend) || 0) > 0)) return a.storedMs;
-  return Math.min(a.storedMs, pacingStampMs(a.lastSendMs, evenPaceTargetMin(a)));
+  const elapsed = Math.max(0, ((a.nowMs ?? Date.now()) - a.lastSendMs) / 60_000);
+  const atLastSend: PaceInput = { ...a, minutesLeftInWindow: (Number(a.minutesLeftInWindow) || 0) + elapsed,
+    minutesIntoWindow: Math.max(0, (Number(a.minutesIntoWindow) || 0) - elapsed) };
+  return Math.min(a.storedMs, pacingStampMs(a.lastSendMs, longestPaceGapMin(atLastSend)));
 }
 
 /** How many messages the queue will really try to send today: its depth, never more than the allowance left. */
