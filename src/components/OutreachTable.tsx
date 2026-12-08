@@ -147,7 +147,9 @@ import { OPP_GROUPS, OPP_GROUP_LABELS, oppGroupOf, oppSortKey, type OppGroup, ty
 import { opportunityForLead } from '@/lib/opportunityForLead';
 import { useOpportunityAuditScores, useSuppressedLeadIds } from '@/hooks/useOpportunityInputs';
 import { SITE_SCORE_GROUP_LABELS, siteScoreGroupOf, siteScoreSortKey, siteScoreViewFor, type SiteScoreGroup } from '@/lib/siteScore';
-import { useLeadCrawls } from '@/hooks/useLeadCrawls';
+import { refreshLeadCrawlsSoon, useLeadCrawls } from '@/hooks/useLeadCrawls';
+import { useQueryClient } from '@tanstack/react-query';
+import { READY_CAMPAIGN_NAME, READY_TEMPLATE, isReadyToMessage, readySecurityText, scanProgress } from '@/lib/readyToMessage';
 import { LeadDetailDialog, type LeadStepper, type WorkspaceTabInput } from './LeadDetailDialog';
 import { isWhatsAppWorthTrying, whatsAppCapabilityOf } from '@/lib/whatsAppCapability';
 import { isDemoLead } from '@/lib/demoLeads';
@@ -448,6 +450,7 @@ export function OutreachTable({
      bulk audit's "will be skipped" list below — nothing else on this table. */
   // Newest crawl check per lead → the per-row Crawl-site button (same rows the Inbox reads).
   const { crawlByLeadId } = useLeadCrawls();
+  const queryClient = useQueryClient();
   /* Opportunity score inputs (useOpportunityInputs.ts): stored audit scores + the opt-out list. Computed once per lead. */
   const { auditByLead: oppAudits } = useOpportunityAuditScores();
   const oppLeadIds = useMemo(() => leads.map((l) => l.id), [leads]);
@@ -598,6 +601,9 @@ export function OutreachTable({
   const [wpFilter, setWpFilter] = useState<YesNoFilter>('all');
   const [mobileFilter, setMobileFilter] = useState<YesNoFilter>('all');
   const [ltdOnly, setLtdOnly] = useState(false);
+  /* READY TO MESSAGE (2026-12-08, src/lib/readyToMessage.ts): campaign "Secure sites – Dec" + UK mobile + Security finding Yes + never messaged. A view only: it queues nothing by itself. */
+  const [readyView, setReadyView] = useState(false);
+  const secureReadyCount = useMemo(() => leads.filter((l) => isReadyToMessage(l, campaignNameByLead?.[l.id], crawlByLeadId.get(l.id)?.siteRisk)).length, [leads, campaignNameByLead, crawlByLeadId]);
   const storedCompanyTypes = useStoredCompanyTypes(useMemo(() => leads.map((l) => (l as { place_id?: string | null }).place_id ?? '').filter(Boolean), [leads]), ltdOnly);
   /* Opportunity score (2026-11-16, opportunityScore.ts, docs/OPPORTUNITY_SCORE.md): one band at a time, and "Has critical
      website issues". View filters only: team only, nothing is skipped and no send changes. */
@@ -1184,6 +1190,34 @@ export function OutreachTable({
       toast({ title: 'Nothing to check', description: picked.noWebsite ? `None of the ${picked.noWebsite} selected leads has a website.` : 'Select leads with a website first.' });
       return;
     }
+    setSiteBulk(`0 of ${picked.ids.length} done`);
+    /* 2026-12-08: the server runs them, 6 at a time (site-risk-backfill {selected:true}); this tab only watches the count, so closing it changes nothing.
+       If the hand-off itself fails, the old in-browser loop below runs as before. */
+    const startedAt = new Date(Date.now() - 5_000).toISOString();
+    let handed = false;
+    try { await invokeEdge('site-risk-backfill', { selected: true, lead_ids: picked.ids }); handed = true; } catch { handed = false; }
+    if (handed) {
+      try {
+        const total = picked.ids.length;
+        let best = 0, lastMove = Date.now();
+        const began = Date.now();
+        while (best < total && Date.now() - began < 20 * 60_000 && Date.now() - lastMove < 4 * 60_000) {
+          await new Promise((r) => setTimeout(r, 4_000));
+          const { data } = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { in: (c: string, v: string[]) => Promise<{ data: unknown[] | null }> } } }).from('lead_crawl_checks').select('lead_id, site_risk_at').in('lead_id', picked.ids);
+          const p = scanProgress(picked.ids, (data ?? []) as { lead_id: string; site_risk_at: string | null }[], startedAt);
+          if (p.done > best) { best = p.done; lastMove = Date.now(); }
+          setSiteBulk(`${best} of ${total} done`);
+        }
+        onRefreshLeads?.(); refreshLeadCrawlsSoon(queryClient);
+        const notes = [
+          picked.noWebsite ? `${picked.noWebsite} had no website` : '',
+          best < total ? `${total - best} not finished yet (heavy pages) — they keep going on the server, or try again later` : '',
+          picked.overMax ? `only the first ${picked.ids.length} were queued — press again for the other ${picked.overMax}` : '',
+        ].filter(Boolean).join('. ');
+        toast({ title: `Site risk checked for ${best} lead${best === 1 ? '' : 's'}`, description: notes || 'Each lead now shows its Site risk.', variant: best === 0 ? 'destructive' : undefined });
+      } finally { setSiteBulk(null); }
+      return;
+    }
     setSiteBulk(`0/${picked.ids.length}`);
     try {
       const r = await runBulkSiteChecks(picked.ids, (id) => invokeEdge('crawl-check', { lead_id: id, requested_from: 'outreach' }), { onProgress: (d, t) => setSiteBulk(`${d}/${t}`) });
@@ -1196,6 +1230,15 @@ export function OutreachTable({
       ].filter(Boolean).join('. ');
       toast({ title: `Site risk checked for ${r.done} lead${r.done === 1 ? '' : 's'}`, description: notes || 'Each lead now shows its Site risk.', variant: r.done === 0 ? 'destructive' : undefined });
     } finally { setSiteBulk(null); }
+  };
+  /* READY TO MESSAGE → "Queue all for WhatsApp" (2026-12-08): the SAME bulk queue as the Queue WhatsApp button, with the short opener
+     pre-chosen. Every guard in handleQueueForWhatsApp (owner scope, call campaigns, cold guard, opt-outs) still applies. */
+  const handleQueueReady = async () => {
+    if (needsFullList()) return;
+    const ids = filteredAndSortedLeads.map((l) => l.id);
+    if (!ids.length) return;
+    if (!window.confirm(`Queue ${ids.length} lead${ids.length === 1 ? '' : 's'} for WhatsApp with the short opener (initial_contact_short)? They go out through the normal queue and its checks.`)) return;
+    await handleQueueForWhatsApp(READY_TEMPLATE, { only: ids });
   };
   const handleBulkFindSocials = async () => {
     if (needsFullList()) return;
@@ -2284,6 +2327,7 @@ export function OutreachTable({
     if (wpFilter !== 'all') result = result.filter((lead) => wordPressMatches(crawlByLeadId.get(lead.id)?.siteRisk, wpFilter));
     if (mobileFilter !== 'all') result = result.filter((lead) => ukMobileMatches(lead.phone, mobileFilter));
     if (ltdOnly) result = result.filter((lead) => isLtdOrLlpLead(lead as { id: string; address?: string | null; place_id?: string | null }, storedCompanyTypes.rows));
+    if (readyView) result = result.filter((lead) => isReadyToMessage(lead, campaignNameByLead?.[lead.id], crawlByLeadId.get(lead.id)?.siteRisk));
     /* Opportunity: the SAME result the row's cell draws (oppByLeadId), so the filter, the sort and the cell agree. */
     const oppOf = (lead: OutreachLead) => oppByLeadId.get(lead.id) ?? null;
     if (oppGroup !== 'all') result = result.filter((lead) => { const o = oppOf(lead); return !!o && oppGroupOf(o) === oppGroup; });
@@ -2335,7 +2379,7 @@ export function OutreachTable({
 
     /* Mobile / landline leads first, then freephone-only, then no number, then (shown) can't-call — the chosen sort kept within each. */
     return sortByCallable(result, callOfLead);
-  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
+  }, [leadsWithOptimistic, listComplete, isArchiveView, archiveView, preset, searchQuery, locationFilter, statusFilter, naWhen, naKind, sharedPhoneOnly, sharedPhoneIds, trackedOnly, hasEmail, hasInstagram, hasFacebook, hasWhatsApp, hideNoWhatsApp, hideNotInterested, sigWebsite, sigNoWebsite, sigFacebook, sigInstagram, siteGroup, riskFilter, secFilter, downFilter, wpFilter, mobileFilter, ltdOnly, readyView, campaignNameByLead, storedCompanyTypes.rows, crawlByLeadId, oppGroup, oppCriticalOnly, oppByLeadId, sortField, sortDirection, rowSalesState, showCantCall, callOfLead]);
   /* How many leads the "we can't call" line hides: counted on the list with every OTHER filter applied. */
   const cantCallCount = useMemo(() => showCantCall ? filteredAndSortedLeads.filter((l) => callOfLead(l).status === 'cannot').length : cantCallHidden(), [showCantCall, filteredAndSortedLeads, callOfLead]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -3132,6 +3176,20 @@ export function OutreachTable({
               <SelectContent>{NEXT_ACTION_KIND_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
             </Select>
             {perms.assignOwner && onOwnerScopeChange && <OwnerFilterSelect value={ownerScope} onChange={(v) => { onOwnerScopeChange(v); setCurrentPage(1); }} selfId={user?.id} />}
+            {/* READY TO MESSAGE (2026-12-08): Secure sites – Dec + UK mobile + Security finding Yes + never messaged. A view; sends nothing. */}
+            {!readOnly && (
+              <Button
+                variant={readyView ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => { setReadyView((v) => !v); setCurrentPage(1); }}
+                className={cn('h-8 text-xs', !readyView && 'bg-background')}
+                title={`Only: campaign "${READY_CAMPAIGN_NAME}", UK mobile (07), Security finding Yes, never messaged`}
+                data-testid="ready-to-message-toggle"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 mr-1.5" />
+                Ready to message ({secureReadyCount})
+              </Button>
+            )}
             {/* ⭐ Interested toggle — starred leads only (isStarred), combinable with any status */}
             <Button
               variant={trackedOnly ? 'default' : 'outline'}
@@ -3310,8 +3368,35 @@ export function OutreachTable({
         <CantCallLine count={cantCallCount} shown={showCantCall} onToggle={() => setShowCantCall((v) => !v)} className="px-3 py-1.5 border-b border-border/40" />
         <SelectionModeBar className="px-3 py-2 border-b border-border/40" pageIds={pageLeadIds} allIds={allLeadIds} selected={selectedIds}
           onChange={setSelectedIds} allDisabled={!listComplete} allDisabledTitle="Unlocks when every lead has loaded" />
-        {/* Mobile Card View */}
-        {isMobile ? (
+        {/* READY TO MESSAGE view (2026-12-08): one plain row per lead — name, type, the security finding in words, phone. No other badges here. */}
+        {readyView ? (
+          <div data-testid="ready-to-message-view">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border/40">
+              <p className="text-xs text-muted-foreground">{filteredAndSortedLeads.length} ready: campaign "{READY_CAMPAIGN_NAME}", UK mobile, security finding, never messaged.</p>
+              {!readOnly && onUpdateLead && (
+                <Button size="sm" className="h-8 text-xs" disabled={!listComplete || filteredAndSortedLeads.length === 0} onClick={() => { void handleQueueReady(); }} data-testid="ready-queue-all">
+                  <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
+                  Queue all for WhatsApp ({filteredAndSortedLeads.length})
+                </Button>
+              )}
+            </div>
+            {filteredAndSortedLeads.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">Nobody is ready yet. A lead shows here once its site check finds a security problem.</div>
+            ) : (
+              <ul className="divide-y divide-border/40">
+                {filteredAndSortedLeads.map((lead) => (
+                  <li key={lead.id} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.8fr)_minmax(0,2fr)_130px] gap-x-4 gap-y-0.5 px-3 py-2 text-sm cursor-pointer hover:bg-muted/30"
+                    onClick={() => { onLeadClick(lead); setDetailLead(lead); }} data-testid="ready-row">
+                    <span className="font-medium truncate">{lead.business_name}</span>
+                    <span className="text-muted-foreground truncate">{lead.search_keyword || lead.category || ''}</span>
+                    <span className="text-amber-700 dark:text-amber-400">{readySecurityText(crawlByLeadId.get(lead.id)?.siteRisk)}</span>
+                    <span className="tabular-nums text-muted-foreground">{lead.phone}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : isMobile ? (
           <div>
             {paginatedLeads.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground text-sm">

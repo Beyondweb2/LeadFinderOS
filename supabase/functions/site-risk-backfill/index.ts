@@ -31,6 +31,7 @@ const UK = ["UK", "GB", "United Kingdom"];
    100k calls a month). Sends nothing to anyone. Bounded: `limit` ≤ 8 leads per batch, 2 at a time, `max_batches` (default 2000, hard cap
    2500) counts down along the chain, and any failed hand-off ends the chain. Resume by sending `{scan:true, phase, after}` from the last reply. */
 const SCAN_LIMIT = 6, SCAN_MAX_LIMIT = 8, SCAN_PAGE = 300, SCAN_MAX_BATCHES = 2_500, SCAN_GAP_MS = 1_500;
+const SEL_LANES = 6, SEL_MAX_LANES = 8, SEL_PER_LANE = 3, SEL_MAX_IDS = 300, SEL_GAP_MS = 400, SEL_RETRY_PAUSE_MS = 8_000;
 type ScanPhase = "stored" | "mobile" | "rest";
 const NEXT_PHASE: Record<ScanPhase, ScanPhase | null> = { stored: "mobile", mobile: "rest", rest: null };
 
@@ -166,6 +167,36 @@ Deno.serve(async (req) => {
       const { data: st, error: re } = await service.from("site_risk_scan_settings").select("stopped").eq("id", true).maybeSingle();
       if (re || !st) return json({ ok: false, error: "read_failed", detail: re?.message ?? "no settings row" }, 500);
       return json({ ok: true, action: act, stopped: st.stopped === true });
+    }
+
+    /* CHECK THESE LEADS, PARALLEL (2026-12-08, feat/ready-to-message) — `{selected:true, lead_ids:[…]}`: the Outreach "Check site risk" button
+       hands its ticked leads here instead of looping in the browser. Admin or the internal door only. SEL_LANES (default 6, max 8) crawl-checks
+       run at once; each is its own function call, so none shares a compute budget with another. A batch takes SEL_BATCH ids, retries a "too heavy"
+       page once after a pause, then hands the rest to a fresh invocation (same chain as the scan), so closing the tab changes nothing. Progress is
+       read by the browser from lead_crawl_checks.site_risk_at. Ignores the background-scan stop switch (a person pressed it), but is bounded:
+       300 ids max, any failed hand-off ends the chain. Passive and free, exactly like crawl-check. Sends nothing to anyone. */
+    const selb = body as { selected?: boolean; lead_ids?: unknown; lanes?: number };
+    if (selb.selected === true) {
+      const ids = [...new Set((Array.isArray(selb.lead_ids) ? selb.lead_ids : []).filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)))].slice(0, SEL_MAX_IDS);
+      if (!ids.length) return json({ ok: false, error: "no_lead_ids" }, 400);
+      const lanes = Math.max(1, Math.min(SEL_MAX_LANES, Math.floor(Number(selb.lanes) || SEL_LANES)));
+      const batch = ids.slice(0, lanes * SEL_PER_LANE), rest = ids.slice(lanes * SEL_PER_LANE);
+      const out = { checked: 0, done: 0, failed: 0, heavy: 0 };
+      if (!dry) {
+        const work = [...batch];
+        const lane = async () => {
+          for (let id = work.shift(); id; id = work.shift()) {
+            out.checked++;
+            let r = await crawlOne(id);
+            if (r === "heavy") { await new Promise((rr) => setTimeout(rr, SEL_RETRY_PAUSE_MS)); r = await crawlOne(id); }
+            out[r === "ok" ? "done" : r === "heavy" ? "heavy" : "failed"]++;
+            await new Promise((rr) => setTimeout(rr, SEL_GAP_MS));
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(lanes, batch.length) }, lane));
+        if (rest.length) fireNext({ selected: true, lead_ids: rest, lanes });
+      } else out.checked = batch.length;
+      return json({ ok: true, selected: true, dry_run: dry, lanes, total: ids.length, ...out, remaining: rest.length, chained: !dry && rest.length > 0 });
     }
 
     /* SERVER-SIDE SCAN — see the block at the top. */
