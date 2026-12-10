@@ -66,7 +66,7 @@ export const FACT_SHEET: readonly Fact[] = [
   { topic: 'term', status: 'live', source: 'v8 4.1',
     say: `Complete is ${COMPLETE.totalPayments} monthly payments. On Essential's monthly options the minimum is all the payments in your plan (${SIX.totalPayments} or ${TWELVE.totalPayments}). The first payment counts and it's not a cancel any time plan. Essential paid in full is one payment and that's it.` },
   { topic: 'cancel', status: 'live', source: 'v8 4.2, 5.4', paulLooks: true,
-    say: `On the monthly plans ending early leaves the rest of the plan's payments due. The exception is the guarantee: if your new site isn't live within 7 days of you giving us access to your domain, you get back everything you've paid and it ends there.` },
+    say: `On the monthly plans ending early leaves the rest of the plan's payments due. The exception is the guarantee: if your new site isn't live within 10 days of you giving us access to your domain, you get back everything you've paid and it ends there.` },
   { topic: 'guarantee', status: 'live', source: 'v8 5.3, 5.4, 5.10',
     say: `${GUARANTEE_LINE} ${GUARANTEE_REFUND} AI visibility work is included too: we count how many AI answers name you before we start and again after ${REMEASURE_WEEKS_STANDARD} weeks on the same questions, but that is for your information, not part of the guarantee.` },
   { topic: 'measurement', status: 'live', source: 'v8 2.2, 5.10',
@@ -139,7 +139,7 @@ export const SHEET_MONEY = [FINDABLE_SETUP_PRICE_GBP, FINDABLE_MONTHLY_GBP, FIND
 export const FACT_SHEET_CONFLICTS: readonly { id: string; brief: string; agreement: string; sheetSays: string }[] = [
   { id: 'monthly-start', brief: 'first monthly 30 days after go-live', agreement: 'v8 5.6: 30 days after the Go-Live Date; the six-week fallback only if the guarantee does not apply (5.8)', sheetSays: 'only starts 30 days after your new website goes live' },
   { id: 'term-words', brief: 'two plans', agreement: 'v7 4.1: Complete 12 payments; Essential monthly options the payments in the plan (6 or 12); pay in full is one payment', sheetSays: 'Complete is 12 monthly payments; Essential all the payments in your plan' },
-  { id: 'guarantee-line', brief: 'the website guarantee (Paul, 2026-12-10)', agreement: 'v8 5.3 / 5.4: live within 7 days of domain access with no browser warnings, or a refund of all payments made; 6.2 no AI result is promised', sheetSays: 'the line, then "everything you\'ve paid"' },
+  { id: 'guarantee-line', brief: 'the website guarantee (Paul, 2026-12-10)', agreement: 'v8 5.3 / 5.4: live within 10 days of domain access with no browser warnings, or a refund of all payments made; 6.2 no AI result is promised', sheetSays: 'the line, then "everything you\'ve paid"' },
   { id: 'engine-wording', brief: 'one engine wording', agreement: 'v5 2.2 / 5.2: "ChatGPT and Google AI / Gemini"; code since 2026-10-19 also counts Google AI (AI Overview) for new clients; the drafter says "Gemini" and flags "google ai"', sheetSays: ENGINE_WORDING },
   { id: 'build-time', brief: 'build usually takes a few days', agreement: 'not in v5', sheetSays: 'usually a few days (marked as Paul\'s word)' },
   { id: 'reminder-12', brief: 'reminder before hosting ends', agreement: 'v6 9A.5 promises a reminder before the Plan Period ends; fn month12-reminder covers v5 Build only today (not the six plan or pay in full)', sheetSays: 'I\'ll remind you before it ends' },

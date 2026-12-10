@@ -23,5 +23,5 @@ Paul approved the v8 wording and the 5.4 claim window (up to 7 days after go-liv
 
 ## Known gaps (not built)
 
-- The **Domain Access Date** (5.2) and the 7-day deadline are not recorded in LeadFinder. Paul confirms them by email; a missed deadline refund is handled by hand.
+- The **Domain Access Date** (5.2) and the 10-day deadline are not recorded in LeadFinder. Paul confirms them by email; a missed deadline refund is handled by hand.
 - Commission payable days for v8 still use the 14-day default after the results (`commission_payable_days`). The Payment Start Date (approval day) is go-live + 30.

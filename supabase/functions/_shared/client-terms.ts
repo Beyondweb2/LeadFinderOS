@@ -246,7 +246,7 @@ export function accessDateEmail(i: { businessName: string; accessDay: string; re
         "",
         `We now take your baseline AI visibility measurement, before we change anything, and send you the list of questions with your baseline result. We measure again ${RESULTS_DAY_V7} days after the baseline and send you the results. These audits are for your information: no refund, payment or payment date depends on them.`,
         "",
-        `Your guarantee is about your new website: it is live on your domain within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny (clause 5.3). If your plan has monthly payments, the first is taken ${PAYMENT_START_DAYS_AFTER_GO_LIVE_V8} days after your new website goes live.`,
+        `Your guarantee is about your new website: it is live on your domain within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny (clause 5.3). If your plan has monthly payments, the first is taken ${PAYMENT_START_DAYS_AFTER_GO_LIVE_V8} days after your new website goes live.`,
         "",
         "If anything about this date looks wrong, just reply to this email.",
         "",

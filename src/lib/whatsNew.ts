@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-10-guarantee-10-days', date: '2026-12-10', title: 'The guarantee is now 10 days, not 7', audience: 'all',
+    body: "The guarantee for new sign-ups is now: \"Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.\" Nothing else changes: the claim window is still up to 7 days after the site goes live, and the first monthly is still 30 days after go-live. Clients who signed v7.1 or earlier keep what they signed.",
+    report: {
+      added: [],
+      changed: ['Agreement v8 clause 5.3: the Deadline is the end of the 10th day after the Domain Access Date (was the 7th).', 'The Stripe page, call scripts, Quick Close, the fact sheet, reply drafts, the welcome pack and findable.live all say 10 days.'],
+      removed: [],
+      effect: 'Say 10 days from now on. Nothing is charged or sent by this change.'
+    } },
   { id: '2026-12-10-website-guarantee-v8', date: '2026-12-10', title: 'New guarantee: the new secure site is live within 7 days of domain access, or no charge', audience: 'all',
     body: "New sign-ups now sign agreement v8. The guarantee is: \"Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.\" The only refund is if the site is not live in time. Monthly payments start 30 days after the site goes live. AI visibility work is still included, but never promised.",
     report: {

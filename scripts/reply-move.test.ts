@@ -190,7 +190,7 @@ console.log('7. the confidence line: only where Paul said');
   const has = (p: { points: string[]; confidence?: boolean }) => p.confidence === true && p.points.join(' ').includes(CONFIDENCE_LINE);
   ok(CONFIDENCE_LINE.toLowerCase().includes(GUARANTEE_LINE.toLowerCase()) && !/100|if i fail/i.test(CONFIDENCE_LINE), 'the line quotes the sheet\'s guarantee verbatim; never "100%" or "if I fail"');
   const priceLine = pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'how much is it?' }]);
-  ok(priceLine.confidence === true && (priceLine.guide ?? '').includes("backed by a guarantee: your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny."), 'a price question → the confidence line inside the price line');
+  ok(priceLine.confidence === true && (priceLine.guide ?? '').includes("backed by a guarantee: your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny."), 'a price question → the confidence line inside the price line');
   ok(has(pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'does it actually work?' }])), '"does it work" → the confidence line');
   ok(pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: "what's the catch" }]).intent === 'catch', '"what\'s the catch" → the catch line (the £99 back)');
   ok(has(pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'is there a guarantee' }])), 'the guarantee → the confidence line (said once)');
