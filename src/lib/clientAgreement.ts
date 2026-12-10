@@ -17,8 +17,8 @@
    ⚠️ EXPLICIT .ts ON EVERY RELATIVE IMPORT — this module is reached from edge functions.
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 
-import { REPORT_PUBLIC_ORIGIN } from './findableOffer.ts';
-import { isPaymentPlan, isV7Family, planAgreementWords, planAgreementWordsV7, type PaymentPlan } from './paymentPlans.ts';
+import { FINDABLE_DELIVERY_GUARANTEE, REPORT_PUBLIC_ORIGIN } from './findableOffer.ts';
+import { isPaymentPlan, isTwoPlanAgreement, planAgreementWords, planAgreementWordsV7, type PaymentPlan } from './paymentPlans.ts';
 
 /* v5 (2026-10-16): what NEW sign-ups sign. A client who signed v4 or v3 stays on it. */
 export const CLIENT_AGREEMENT_VERSION = 'v5';
@@ -926,13 +926,84 @@ const V7_1: AgreementVersion = {
   },
 };
 
-const VERSIONS: Record<string, AgreementVersion> = { v1: V1, v3: V3, v4: V4, v5: V5, v6: V6, v7: V7, 'v7.1': V7_1 };
+/* ⛔ V8 (Paul, 2026-12-10): THE WEBSITE GUARANTEE. v7.1 with the AI visibility money-back guarantee replaced by a delivery
+   guarantee, in Paul's exact words: "Your new secure site is live within 7 days of you giving us access to your domain, with no
+   browser warnings, or you don't pay a penny." The only refund is for a missed delivery (full refund of everything paid, and the
+   client can end the agreement); there is no other refund. Monthly payments start 30 days after the site goes live. AI visibility
+   work stays in the service but is never promised (5.9, 5.10, 6.2). Prices, plans, scope, ownership and hosting are v7.1 word for
+   word. Written by Claude on Paul's instruction, for his solicitor (docs/agreement-v8.md, rendered from THIS block by
+   scripts/render-agreement-v8-doc.ts). Do not edit a word once a client has signed it: a change is a new version.
+   SIGNABLE from 2026-12-10 (agreementVersionForPlan → v8; Paul approved the wording). Commercial terms csa_v8_delivery: the first
+   monthly is set by the daily cron to site_first_live_at + 30 days (clientTimeline.paymentStartV8), never from the results. */
+/** The delivery guarantee, Paul's exact words. Byte-locked to findable-site's GUARANTEE (check-cross-repo-sync.mjs). */
+export const V8_GUARANTEE_HEADLINE = FINDABLE_DELIVERY_GUARANTEE;
+/** v8's changed clauses, by v7.1 number. ⚠️ DECLARED BEFORE V8, WHICH READS IT AT MODULE LOAD. */
+const V8_CLAUSES: Record<string, V6Clause[]> = {
+  "2.1": [{ num: "2.1", text: "We will provide the service you selected with reasonable skill and care. In summary, we build a new secure website for your business on your domain, served over HTTPS, and host and manage it. AI visibility work is included: we run a baseline AI visibility audit, identify realistic customer questions and opportunities, build the website so search engines and AI systems can understand the business clearly, create or improve useful pages where appropriate, and measure again using the same approved questions and method." }],
+  "2.2": [{ num: "2.2", text: "Our current scored engines are ChatGPT and Google AI / Gemini. Platforms and methodology may change over time if needed to keep the service meaningful, but the four-week comparison will use the same frozen questions and materially the same method as the baseline for that client." }],
+  "2.7": [{ num: "2.7", text: "We may provide monthly tracking or updates during the Plan Period. No AI visibility measurement decides a refund, a payment or a payment date." }],
+  "2.11": [{ num: "2.11", lead: "Monthly audits (Complete).", text: "We run an AI visibility audit each month during the Plan Period and share the result with you. Monthly audits are for tracking only." }],
+  "5.2": [{ num: "5.2", lead: "Domain Access Date.", text: "The \"Domain Access Date\" is the date you have given us the access we need to connect your domain to the website we build: normally a login to your domain registrar or DNS provider, or a DNS change you make as we ask. We will confirm that date to you in writing." }],
+  "5.3": [{ num: "5.3", lead: "The guarantee.", text: "Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny. The website is \"live\" when the website we built is published on your agreed domain, loads over HTTPS with a valid security certificate, and current versions of Chrome, Safari, Edge and Firefox show no security warning when it is opened. The \"Deadline\" is the end of the 7th day after the Domain Access Date. The day the website first meets this is the \"Go-Live Date\", and we will tell you that date. A warning caused only by a visitor's own device, network, software or settings does not count." }],
+  "5.4": [{ num: "5.4", lead: "Claiming.", text: "If the website is not live by the Deadline, you may end the agreement and claim a refund of all payments you have made under this agreement by emailing us at any time after the Deadline and no later than 7 days after the Go-Live Date (the \"Refund Window\"). If the website is live by the Deadline, no refund is due under this clause." }],
+  "5.6": [{ num: "5.6", lead: "Payment Start Date.", text: "On Findable Complete paid monthly and on the Findable Essential 6-month and 12-month payment options, your first recurring payment is taken 30 days after the Go-Live Date. No recurring payment is taken before then. If the guarantee does not apply under clause 5.8, we may set the Payment Start Date to the day after six weeks from the initial payment and will tell you before charging. On Findable Complete paid up front and on Findable Essential paid in full there is no recurring payment, so there is no Payment Start Date." }],
+  "5.7": [{ num: "5.7", text: "The guarantee depends on you giving and keeping in place the access, information and approvals we reasonably need. If you, or someone acting for you, causes delay after the Domain Access Date, for example by not making a DNS change we ask for, changing your domain or DNS settings, withdrawing access, or asking us to hold the launch, the Deadline moves back by the length of that delay." }],
+  "5.8": [{ num: "5.8", text: "The guarantee does not apply if: (a) you do not give us the domain access and information reasonably needed within 30 days of the initial payment, or later withdraw access we reasonably need; (b) the website we build cannot lawfully or technically be connected to the agreed domain because of something outside our reasonable control, for example the domain expiring, being locked by its registrar or being in dispute; (c) a dispute with a previous developer, agency, domain owner or other third party stops or materially delays the work; or (d) information you gave us about ownership, authority, credentials, locations, services, access or your freedom to leave a current provider under clause 1.6 was materially wrong." }],
+  "5.9": [
+    { num: "5.9", lead: "What the guarantee covers.", text: "The guarantee is about the website going live on your domain without browser warnings. It is not a promise that the website, your domain or your accounts can never be attacked, compromised or affected by a third party, and it is not a promise about AI visibility, rankings, recommendations, enquiries or income (clause 6)." },
+    { num: "5.10", lead: "AI visibility measurement.", text: "On or shortly after the Access Date we run a baseline AI visibility audit: currently 20 realistic customer-style questions, each asked 3 times on ChatGPT and Google AI / Gemini, counting how many answers name your business. The day it is completed is the \"Baseline Date\". We repeat it 28 days after the Baseline Date using the same questions and method, and send you the results. Findable Complete also includes monthly audits (clause 2.11). These audits are for your information: no refund, payment or payment date depends on them." },
+    { num: "5.11", text: "The guarantee in this clause is the only guarantee we give. If any summary elsewhere differs from this clause, this agreement applies." },
+  ],
+  "6.2": [{ num: "6.2", text: "Apart from the guarantee in clause 5, which is about your website going live, we do not promise that any AI tool or search engine will name, recommend or cite your business, that you will rank in any particular position, or that you will receive more customers, enquiries, revenue or profit." }],
+};
+const V8: AgreementVersion = {
+  ...V7_1,
+  version: 'v8',
+  services: {
+    build: { name: "Findable", description: "The plan shown in your Client Details. Findable Complete: £99 a month for 12 months (12 payments, £1,188 in total), or £999 paid up front for 12 months. We build, host and manage a new secure website on your domain, live within 7 days of you giving us access to your domain. AI visibility work is included: we measure your AI visibility before and after, and also reply to your Google reviews, keep your Google Business Profile and directory listings up to date, make changes to the website within reason and run a monthly AI visibility audit. Findable Essential: we build, host and manage a new secure website on your domain, live within 7 days of you giving us access to your domain, with AI visibility work included (a baseline AI visibility audit and a four-week audit to measure the change), paid in full (£499, one payment), over 6 months (£99 a month, 6 payments, £594 in total) or over 12 months (£99 initial payment, then £49.99 a month, 12 payments, £648.89 in total). Once your final payment has cleared the website transfers to you (Complete paid up front: at the end of the 12 months). Hosting is included while you are paying (Essential paid in full: for 6 months; Complete paid up front: for the 12 months), then our £29.99/month hosting and maintenance service is optional." },
+  },
+  keyPoints: {
+    title: V7_1.keyPoints!.title,
+    points: [
+      V7_1.keyPoints!.points[0],
+      `${V8_GUARANTEE_HEADLINE} If it is not, you can end the agreement and claim a refund of everything you have paid us under this agreement (clause 5). Apart from our serious breach (clause 15.3) or where the law requires, there is no other refund. AI visibility work is included, but we do not guarantee AI visibility, rankings, recommendations, citations, enquiries or income.`,
+      "Monthly payments start 30 days after your website goes live, except where the guarantee does not apply under clause 5.8. Nothing is taken before then. There are no monthly payments on Complete paid up front or Essential paid in full.",
+      V7_1.keyPoints!.points[3],
+      V7_1.keyPoints!.points[4],
+      V7_1.keyPoints!.points[5],
+      V7_1.keyPoints!.points[6],
+    ],
+  },
+  body: V7_1.body.flatMap((b): AgreementBlock[] => {
+    if (b.kind === 'heading' && b.text === '5. MEASUREMENT AND THE GUARANTEE') return [{ kind: 'heading', text: '5. THE WEBSITE GUARANTEE AND MEASUREMENT' }];
+    if (b.kind !== 'clause') return [b];
+    const r = V8_CLAUSES[b.num];
+    if (r === undefined) return [b];
+    return r.map((c) => ({ kind: 'clause', ...c }) as AgreementBlock);
+  }),
+  schedule: {
+    title: V7_1.schedule.title,
+    columns: V7_1.schedule.columns,
+    rows: V7_1.schedule.rows.flatMap((row): string[][] => {
+      if (row[0] === "Website") {
+        const cell = "A new secure website on your domain, served over HTTPS, built, hosted and managed by Findable, designed so people, search engines and AI systems can clearly understand your real services, areas and business.";
+        const g = "Live on your domain within 7 days of you giving us access to it, with no browser warnings, or a full refund (clause 5).";
+        return [[row[0], cell, cell], ["Guarantee", g, g]];
+      }
+      if (row[0] === "Guarantee re-measurement") return [["Four-week audit", "28 days after the Baseline Date, for your information.", "28 days after the Baseline Date, for your information."]];
+      return [row];
+    }),
+  },
+};
+export const V8_CHANGED_CLAUSES: readonly string[] = Object.keys(V8_CLAUSES);
 
-/** The versions a NEW sign-up may be made on: v5 for the old £99 × 12 plan (staff only), v7.1 for Complete and Essential.
- *  v6 and v7 are ARCHIVED: their signed records stay valid, and they render, but nobody signs them again. */
-export const SIGNABLE_VERSIONS: readonly string[] = ['v5', 'v7.1'];
-/** The current public agreement (what a client reads before choosing): v7.1. */
-export const PUBLIC_AGREEMENT_VERSION = 'v7.1';
+const VERSIONS: Record<string, AgreementVersion> = { v1: V1, v3: V3, v4: V4, v5: V5, v6: V6, v7: V7, 'v7.1': V7_1, v8: V8 };
+
+/** The versions a NEW sign-up may be made on: v5 for the old £99 × 12 plan (staff only), v8 for Complete and Essential (2026-12-10).
+ *  v6, v7 and v7.1 are ARCHIVED: their signed records stay valid, and they render, but nobody signs them again. */
+export const SIGNABLE_VERSIONS: readonly string[] = ['v5', 'v8'];
+/** The current public agreement (what a client reads before choosing): v8. */
+export const PUBLIC_AGREEMENT_VERSION = 'v8';
 /** The v6 clause numbers that differ from v5 (for the solicitor review and its test). */
 export const V6_CHANGED_CLAUSES: readonly string[] = Object.keys(V6_CLAUSES);
 /** The v6 clause numbers v7 replaces (2.7 also adds 2.8 to 2.11). */
@@ -965,7 +1036,7 @@ export function asksCurrentProvider(version: string = CLIENT_AGREEMENT_VERSION):
 /** Shown verbatim beside the agree button (Paul, 2026-10-02). */
 export function agreeConsentSentence(businessName: string, version: string = CLIENT_AGREEMENT_VERSION): string {
   /* v4 clause 1.2: the acceptance IS ticking this exact sentence (with the separate authority confirmation, 1.4). */
-  if (version === 'v4' || version === 'v5' || version === 'v6' || isV7Family(version)) return 'I have read and agree to the Client Service Agreement';
+  if (version === 'v4' || version === 'v5' || version === 'v6' || isTwoPlanAgreement(version)) return 'I have read and agree to the Client Service Agreement';
   return `By ticking this box and clicking 'I agree and sign', I confirm that I have read the Findable Client Service Agreement, that I agree to it on behalf of ${businessName}, that I am authorised to do so, and that I intend this to be my electronic signature.`;
 }
 
@@ -1022,7 +1093,7 @@ export function clientDetailRows(fill: AgreementFill, v: AgreementVersion = agre
     [L.website, orNot(fill.websiteDomain)],
     ...(L.currentProvider ? [[L.currentProvider, clean(fill.currentProvider) || NO_CURRENT_PROVIDER] as [string, string]] : []),
     ...(L.freeToLeave ? [[L.freeToLeave, fill.freeToLeave === true ? 'Yes' : fill.freeToLeave === false ? 'No' : NOT_PROVIDED] as [string, string]] : []),
-    ...(L.paymentPlan ? [[L.paymentPlan, isPaymentPlan(fill.paymentPlan) ? (isV7Family(v.version) ? planAgreementWordsV7(fill.paymentPlan) : planAgreementWords(fill.paymentPlan)) : NOT_PROVIDED] as [string, string]] : []),
+    ...(L.paymentPlan ? [[L.paymentPlan, isPaymentPlan(fill.paymentPlan) ? (isTwoPlanAgreement(v.version) ? planAgreementWordsV7(fill.paymentPlan) : planAgreementWords(fill.paymentPlan)) : NOT_PROVIDED] as [string, string]] : []),
   ];
 }
 

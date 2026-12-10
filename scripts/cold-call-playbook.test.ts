@@ -23,7 +23,7 @@ import { resolveSiteFindingsDetailed } from '../src/lib/siteFindings.ts';
 import { CRAWL_CHECK_VERSION, type CrawlSignals } from '../src/lib/crawlCheck.ts';
 import { SITE_EVIDENCE_VERSION, type SiteEvidence } from '../src/lib/siteEvidence.ts';
 import { planSpoken } from '../src/lib/planTerms.ts';
-import { PAYMENT_PLAN_SPEC, REDUCED_MONTHLY_GBP, V7_GUARANTEE, gbpWords, plansSpoken, threeWaysSpoken } from '../src/lib/paymentPlans.ts';
+import { NEW_SALE_GUARANTEE, PAYMENT_PLAN_SPEC, REDUCED_MONTHLY_GBP, gbpWords, plansSpoken, threeWaysSpoken } from '../src/lib/paymentPlans.ts';
 import { FINDABLE_CONTINUING_GBP } from '../src/lib/findableOffer.ts';
 import { salesStyleProblems } from '../src/lib/salesStyle.ts';
 import { BRIDGE_LINE, DISCOVERY_QUESTIONS, FIRST_QUESTION, MAX_SPOKEN_FINDINGS, NO_STRONG_ISSUE_LINE } from '../src/lib/callScript.ts';
@@ -248,7 +248,7 @@ console.log('── 10. OFFER AND CLAIMS ──');
   const p = buildColdCallPlaybook(base({ leadCrawl: crawl(THIN, 1, SITEMAP_EVIDENCE) }));
   const text = allText(p);
   ok(p.offer.lines[0] === planSpoken(), 'the offer comes from planTerms.ts (v5: Findable Build, the one plan): ' + planSpoken());
-  ok(p.offer.lines[1] === V7_GUARANTEE, 'the offer\'s second line is the v7 guarantee (paymentPlans.ts V7_GUARANTEE, both plans)');
+  ok(p.offer.lines[1] === NEW_SALE_GUARANTEE && !/AI visibility or you get your money back/.test(text), 'the offer\'s second line is the v8 website guarantee (paymentPlans.ts NEW_SALE_GUARANTEE, both plans), never the old AI visibility one');
   /* 2026-10-29 (v6): three ways to pay, from threeWaysSpoken (constants). The 12-month plan is said in PAYMENTS;
      "6 months" is the name of a plan, never a minimum term in months. */
   ok(p.offer.monthly.includes(threeWaysSpoken()) && p.offer.monthly.includes(`${PAYMENT_PLAN_SPEC.twelve.totalPayments} payments in total`) && /Findable Build/.test(p.offer.monthly)

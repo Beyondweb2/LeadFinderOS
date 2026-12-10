@@ -46,20 +46,24 @@ export const COMMERCIAL_TERMS_V6 = 'csa_v6_option_b';
  *  day the baseline audit is completed); the four-week results are due on day 28; the Refund Window is the
  *  V7_REFUND_WINDOW_DAYS after the Results Date; the first monthly is the day after it (normally day 36). See paymentStart. */
 export const COMMERCIAL_TERMS_V7 = 'csa_v7_two_plans';
-export type CommercialTerms = typeof COMMERCIAL_TERMS_V3 | typeof COMMERCIAL_TERMS_V4 | typeof COMMERCIAL_TERMS_V5 | typeof COMMERCIAL_TERMS_V6 | typeof COMMERCIAL_TERMS_V7;
+/** v8 (Paul, 2026-12-10): the website guarantee. The guarantee is the site going live within 7 days of domain access with no
+ *  browser warnings; the first monthly is 30 days after the Go-Live Date (5.6). No AI visibility measurement decides money. */
+export const COMMERCIAL_TERMS_V8 = 'csa_v8_delivery';
+export type CommercialTerms = typeof COMMERCIAL_TERMS_V3 | typeof COMMERCIAL_TERMS_V4 | typeof COMMERCIAL_TERMS_V5 | typeof COMMERCIAL_TERMS_V6 | typeof COMMERCIAL_TERMS_V7 | typeof COMMERCIAL_TERMS_V8;
 /** STRICTLY v3. Almost nothing wants this — see isOptionBTerms. */
 export function isV3Terms(v: unknown): v is typeof COMMERCIAL_TERMS_V3 { return v === COMMERCIAL_TERMS_V3; }
 export function isV4Terms(v: unknown): v is typeof COMMERCIAL_TERMS_V4 { return v === COMMERCIAL_TERMS_V4; }
 export function isV5Terms(v: unknown): v is typeof COMMERCIAL_TERMS_V5 { return v === COMMERCIAL_TERMS_V5; }
 export function isV6Terms(v: unknown): v is typeof COMMERCIAL_TERMS_V6 { return v === COMMERCIAL_TERMS_V6; }
 export function isV7Terms(v: unknown): v is typeof COMMERCIAL_TERMS_V7 { return v === COMMERCIAL_TERMS_V7; }
+export function isV8Terms(v: unknown): v is typeof COMMERCIAL_TERMS_V8 { return v === COMMERCIAL_TERMS_V8; }
 /** ⛔ THE ONE QUESTION "is this client on the agreement-first (Option B) terms?" — v3, v4 OR v5. Every timeline,
  *  payment-start, baseline-gate, commission and cutover rule asks THIS, never === a version. A client with no
  *  stamp (Ronnie, MCL, RG, the QA clients) is on neither and is never re-ruled. */
-export function isOptionBTerms(v: unknown): v is CommercialTerms { return v === COMMERCIAL_TERMS_V3 || v === COMMERCIAL_TERMS_V4 || v === COMMERCIAL_TERMS_V5 || v === COMMERCIAL_TERMS_V6 || v === COMMERCIAL_TERMS_V7; }
+export function isOptionBTerms(v: unknown): v is CommercialTerms { return v === COMMERCIAL_TERMS_V3 || v === COMMERCIAL_TERMS_V4 || v === COMMERCIAL_TERMS_V5 || v === COMMERCIAL_TERMS_V6 || v === COMMERCIAL_TERMS_V7 || v === COMMERCIAL_TERMS_V8; }
 /** The terms a signed agreement VERSION puts a sale on; null for a version that is not agreement-first (v1). */
 export function commercialTermsFor(agreementVersion: string | null | undefined): CommercialTerms | null {
-  return agreementVersion === 'v3' ? COMMERCIAL_TERMS_V3 : agreementVersion === 'v4' ? COMMERCIAL_TERMS_V4 : agreementVersion === 'v5' ? COMMERCIAL_TERMS_V5 : agreementVersion === 'v6' ? COMMERCIAL_TERMS_V6 : agreementVersion === 'v7' || agreementVersion === 'v7.1' ? COMMERCIAL_TERMS_V7 : null;
+  return agreementVersion === 'v3' ? COMMERCIAL_TERMS_V3 : agreementVersion === 'v4' ? COMMERCIAL_TERMS_V4 : agreementVersion === 'v5' ? COMMERCIAL_TERMS_V5 : agreementVersion === 'v6' ? COMMERCIAL_TERMS_V6 : agreementVersion === 'v7' || agreementVersion === 'v7.1' ? COMMERCIAL_TERMS_V7 : agreementVersion === 'v8' ? COMMERCIAL_TERMS_V8 : null;
 }
 /** The terms a Stripe subscription was created under (its metadata). A subscription with the Option B timing marker
  *  and no `commercial_terms` was created under v3, before the v4 stamp existed. Anything else: null. */
@@ -81,7 +85,7 @@ export function termsOfSubscriptionMeta(m: Record<string, unknown> | null | unde
 export type ContinuingMode = 'automatic' | 'optional' | 'none';
 export function continuingModeFor(terms: unknown, route: ServiceRoute | null | undefined): ContinuingMode {
   if (isV3Terms(terms)) return route === 'build' || route === 'optimise' ? 'automatic' : 'none';
-  if (isV4Terms(terms) || isV5Terms(terms) || isV6Terms(terms) || isV7Terms(terms)) return route === 'build' ? 'optional' : 'none';
+  if (isV4Terms(terms) || isV5Terms(terms) || isV6Terms(terms) || isV7Terms(terms) || isV8Terms(terms)) return route === 'build' ? 'optional' : 'none';
   return 'none';
 }
 /** The marker a v3 checkout and its Stripe subscription carry (metadata payment_timing): the monthly is
@@ -97,6 +101,12 @@ export const REFUND_WINDOW_DAYS_V7 = 7;
 export const RESULTS_DAY_V7 = 28;
 /** v7 5.6 — the Payment Start Date from the Baseline Date when the results go out on day 28: day 28 + 7 + 1. */
 export const PAYMENT_START_DAY_V7 = RESULTS_DAY_V7 + REFUND_WINDOW_DAYS_V7 + 1;
+/** v8 5.6 — the first recurring payment is taken this many days after the Go-Live Date. */
+export const PAYMENT_START_DAYS_AFTER_GO_LIVE_V8 = 30;
+/** v8 5.3 — the website must be live by the end of this day after the Domain Access Date. */
+export const GO_LIVE_DEADLINE_DAYS_V8 = 7;
+/** v8 5.4 — a claim may be made up to this many days after the Go-Live Date. */
+export const CLAIM_WINDOW_AFTER_GO_LIVE_DAYS_V8 = 7;
 /** v7: if the results have not gone out this many days before the provisional Payment Start Date, the date slides so a
  *  monthly can never be charged before the Refund Window has even opened (the daily cron re-sets it; clientTerms). */
 export const V7_SLIDE_LEAD_DAYS = 3;
@@ -229,11 +239,14 @@ export interface TimelineFacts {
   /** v7 day 0: the instant the baseline audit was completed (ai_audits.baseline_completed_at of the lead's baseline).
       Read only on v7 terms. Absent = the baseline has not been taken: nothing is scheduled. */
   baselineAt?: string | null;
+  /** v8 Go-Live Date: outreach_leads.site_first_live_at (stamped by the DB the first time the build is recorded live, never
+      moved). Read only on v8 terms. Absent = not live yet: nothing is scheduled. */
+  siteLiveAt?: string | null;
   /** v7 only: today (UK day or instant), so a provisional date can slide while the results are late. Absent = no slide. */
   today?: string | null;
 }
 
-export type PaymentStartBasis = 'results' | 'fallback' | 'baseline';
+export type PaymentStartBasis = 'results' | 'fallback' | 'baseline' | 'go_live';
 export interface PaymentStart {
   /** The Payment Start Date (= the Approval Date), or null while it cannot be known yet. */
   day: string | null;
@@ -253,6 +266,7 @@ export interface PaymentStart {
  */
 export function paymentStart(f: TimelineFacts): PaymentStart {
   if (isV7Terms(f.terms)) return paymentStartV7(f);
+  if (isV8Terms(f.terms)) return paymentStartV8(f);
   const initialDay = ukDay(f.initialPaidAt);
   const resultsDay = ukDay(f.resultsSentAt);
   const fromResults = resultsDay ? approvalDayFromResults(resultsDay) : null;
@@ -308,6 +322,31 @@ export function paymentStartV7(f: TimelineFacts): PaymentStart {
     return { day, basis: 'baseline', why: `Provisional, moved back: the four-week results have not been sent, so the first payment waits until ${REFUND_WINDOW_DAYS_V7} full days after they could go out (clause 5.6). Send the results.` };
   }
   return { day: onTime, basis: 'baseline', why: `Day ${PAYMENT_START_DAY_V7} from the Baseline Date (${baselineDay}): results due day ${RESULTS_DAY_V7}, then the ${REFUND_WINDOW_DAYS_V7}-day Refund Window (clause 5.6). It moves back if the results go out late.` };
+}
+
+/**
+ * v8 5.6 — THE PAYMENT START DATE is 30 days after the GO-LIVE DATE. No AI visibility result moves it.
+ *  · The guarantee ceased (5.8) → the day after six weeks from the initial payment, never retroactive (as v6/v7).
+ *  · Website live → Go-Live Date + 30. ⛔ Never earlier: the client's 7-day claim window (5.4) has long closed by then.
+ *  · Not live yet → none. Stripe stays on its hold and nothing is charged.
+ */
+export function paymentStartV8(f: TimelineFacts): PaymentStart {
+  if (f.guaranteeCeasedAt) {
+    const initialDay = ukDay(f.initialPaidAt);
+    const ceasedDay = ukDay(f.guaranteeCeasedAt);
+    if (!initialDay || !ceasedDay) return { day: null, basis: null, why: 'The guarantee was recorded as not applying, but the initial payment date is unknown: set the Payment Start Date by hand.' };
+    const fallback = fallbackPaymentStartDay(initialDay);
+    const notBefore = addDays(ceasedDay, 1);
+    return { day: fallback < notBefore ? notBefore : fallback, basis: 'fallback', why: 'The guarantee does not apply (clause 5.8), so monthly payments start the day after six weeks from the initial payment.' };
+  }
+  const liveDay = ukDay(f.siteLiveAt);
+  if (!liveDay) return { day: null, basis: null, why: 'Not scheduled: the website is not live yet. The first monthly payment is ' + PAYMENT_START_DAYS_AFTER_GO_LIVE_V8 + ' days after the Go-Live Date (clause 5.6).' };
+  return { day: addDays(liveDay, PAYMENT_START_DAYS_AFTER_GO_LIVE_V8), basis: 'go_live', why: PAYMENT_START_DAYS_AFTER_GO_LIVE_V8 + ' days after the Go-Live Date (' + liveDay + '), clause 5.6.' };
+}
+
+/** v8 "What needs you": paid, the website is not live yet, so no monthly payment is scheduled. */
+export function v8AwaitingGoLive(f: TimelineFacts): boolean {
+  return isV8Terms(f.terms) && !!f.initialPaidAt && !ukDay(f.siteLiveAt) && !f.guaranteeCeasedAt && !f.refundedAt && !f.endedAt;
 }
 
 /** Initial commission is Pending until this day, Approved from it (contractor 6.1; checklist Part 4). */
@@ -389,6 +428,7 @@ export type TimelineActionKind =
   | 'results_due'             // the four-week target is close or passed, results not sent
   | 'payment_start_unscheduled' // a Payment Start Date exists but Stripe has not been set / confirmed
   | 'baseline_not_taken'      // v7: paid, no baseline yet, so nothing is scheduled
+  | 'site_not_live'           // v8: paid, website not live yet, so nothing is scheduled
   | 'continuing_prepare'      // the minimum term is approaching: prepare the 9A.3 reminder
   | 'continuing_reminder_overdue' // the 30-day client reminder is due or late
   | 'continuing_decision';    // the Continuing Service is about to start: continue or cancel?
@@ -409,6 +449,9 @@ export function timelineActions(f: TimelineFacts, todayIso: string): TimelineAct
   }
   if (v7AwaitingBaseline(f)) {
     out.push({ kind: 'baseline_not_taken', dueDay: today, urgent: false, text: 'Paid, but the baseline audit has not been taken. Nothing is scheduled: the guarantee clock and the first monthly payment both start from the Baseline Date (clauses 5.2 and 5.6). Take the baseline.' });
+  }
+  if (v8AwaitingGoLive(f)) {
+    out.push({ kind: 'site_not_live', dueDay: today, urgent: false, text: 'Paid, but the new website is not live yet. The guarantee: live within ' + GO_LIVE_DEADLINE_DAYS_V8 + ' days of the Domain Access Date with no browser warnings, or a full refund (clause 5.3). Nothing monthly is scheduled until it goes live; the first monthly is ' + PAYMENT_START_DAYS_AFTER_GO_LIVE_V8 + ' days after.' });
   }
   const v7BaselineDay = isV7Terms(f.terms) ? ukDay(f.baselineAt) : null;
   if (v7BaselineDay && !f.resultsSentAt && !f.guaranteeCeasedAt) {
@@ -528,7 +571,7 @@ export function timelineView(f: TimelineFacts, todayIso: string): TimelineView {
     resultsTargetDay: isV7Terms(f.terms) ? (ukDay(f.baselineAt) ? resultsDueDayV7(ukDay(f.baselineAt)!) : null) : f.accessDate ? resultsTargetDay(f.accessDate) : null,
     resultsNormalLatestDay: f.accessDate ? resultsNormalLatestDay(f.accessDate) : null,
     resultsDay,
-    refundWindowEndDay: resultsDay && !f.guaranteeCeasedAt ? (isV7Terms(f.terms) ? refundWindowEndDayV7(resultsDay) : refundWindowEndDay(resultsDay)) : null,
+    refundWindowEndDay: isV8Terms(f.terms) ? null : resultsDay && !f.guaranteeCeasedAt ? (isV7Terms(f.terms) ? refundWindowEndDayV7(resultsDay) : refundWindowEndDay(resultsDay)) : null,
     guaranteeApplies: !f.guaranteeCeasedAt,
     paymentStart: ps,
     paymentStartConfirmed: !!ps.day && f.paymentStartScheduledDay === ps.day && !!f.paymentStartConfirmedAt,

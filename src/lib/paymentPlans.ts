@@ -36,7 +36,7 @@
    it before any Stripe session exists — a client can never pay £99 into a schedule that cannot be created.
 
    Pure and dependency-light: imported by the SPA and by edge functions (relative path, explicit .ts). */
-import { FINDABLE_CONTINUING_GBP, FINDABLE_MONTHLY_GBP, FINDABLE_SETUP_PRICE_GBP, MONTHLY_START_V3_WORDS, PAYMENT_PLAN_IDS } from './findableOffer.ts';
+import { DELIVERY_CLAIM_SENTENCE, FINDABLE_CONTINUING_GBP, FINDABLE_DELIVERY_GUARANTEE, FINDABLE_MONTHLY_GBP, FINDABLE_SETUP_PRICE_GBP, MONTHLY_START_V3_WORDS, PAYMENT_PLAN_IDS } from './findableOffer.ts';
 
 export type PaymentPlan = typeof PAYMENT_PLAN_IDS[number];
 export const PAYMENT_PLANS: readonly PaymentPlan[] = PAYMENT_PLAN_IDS;
@@ -120,16 +120,19 @@ export function planFullName(p: PaymentPlan): string {
   return `${PLAN_PRODUCT_NAME.essential}, ${PAYMENT_PLAN_NAME[p].toLowerCase()}`;
 }
 
-/** The agreement a NEW signature for each plan is made on: the old plan stays on v5; Complete and Essential are v7.1
- *  (2026-11-03: v7 plus the up-front way to pay). v7 and v6 are archived: still readable and still binding for the clients who
- *  signed them, never signed again. */
-export function agreementVersionForPlan(p: PaymentPlan): 'v5' | 'v7.1' {
-  return p === 'legacy_twelve' ? 'v5' : 'v7.1';
+/** The agreement a NEW signature for each plan is made on: the old plan stays on v5; Complete and Essential are v8
+ *  (2026-12-10: the website guarantee, first monthly 30 days after go-live). v7.1, v7 and v6 are archived: still readable and
+ *  still binding for the clients who signed them, never signed again. */
+export function agreementVersionForPlan(p: PaymentPlan): 'v5' | 'v8' {
+  return p === 'legacy_twelve' ? 'v5' : 'v8';
 }
 /** v7 and v7.1 have the same guarantee clock and commercial terms: only the ways to pay differ. Ask this, never `=== 'v7'`. */
 export const isV7Family = (version: unknown): boolean => version === 'v7' || version === 'v7.1';
+/** v8 (2026-12-10) is v7.1's plans and payment options with the WEBSITE guarantee. Ask this for anything about the PLANS a
+ *  signature names (plan rows, plan words, the tick text); ask isV7Family only for the v7 guarantee clock and words. */
+export const isTwoPlanAgreement = (version: unknown): boolean => isV7Family(version) || version === 'v8';
 /** Versions that print the payment plan in Client Details (a signature on one is for ONE plan). */
-export const PLAN_PRINTING_VERSIONS: readonly string[] = ['v6', 'v7', 'v7.1'];
+export const PLAN_PRINTING_VERSIONS: readonly string[] = ['v6', 'v7', 'v7.1', 'v8'];
 
 export function isPaymentPlan(v: unknown): v is PaymentPlan {
   return typeof v === 'string' && (PAYMENT_PLANS as readonly string[]).includes(v);
@@ -281,24 +284,37 @@ export const V7_WINDOW_START_LINE = `The ${V7_REFUND_WINDOW_DAYS} days start on 
 export const V7_GUARANTEE =
   'We measure how often AI names you before we start, then re-measure four weeks later on the same questions and the same engines. ' +
   V7_CLAIM_SENTENCE;
+/* ══ v8 (Paul, 2026-12-10): THE WEBSITE GUARANTEE, said for every NEW Complete or Essential sale. ══════════════════════════
+   FINDABLE_DELIVERY_GUARANTEE and DELIVERY_CLAIM_SENTENCE live in findableOffer.ts, byte-locked to findable.live GUARANTEE /
+   REFUND_CLAIM_SENTENCE. The v7 constants above stay, unchanged, for the clients who signed v7 / v7.1. ⛔ No AI ranking or
+   visibility promise: AI visibility work is included, never guaranteed. */
+export const V8_GUARANTEE = FINDABLE_DELIVERY_GUARANTEE;
+export const V8_CLAIM_SENTENCE = DELIVERY_CLAIM_SENTENCE;
+/** When the first MONTHLY payment is taken on v8 (clause 5.6). Byte-locked to findable.live MONTHLY_START_V8_WORDS. */
+export const MONTHLY_START_V8_WORDS = "30 days after your new website goes live";
+/** What a NEW sale is told (v8). Anything said to a prospect or a new client reads these, never the V7_ ones. */
+export const NEW_SALE_GUARANTEE = V8_GUARANTEE;
+export const NEW_SALE_MONTHLY_START_WORDS = MONTHLY_START_V8_WORDS;
 /** When the first MONTHLY payment is taken on v7 (clause 5.6): the day after the 7-day window after the day-28 results. */
 export const MONTHLY_START_V7_WORDS = `the day after your refund window closes, ${V7_REFUND_WINDOW_DAYS} days after we send your four-week audit results (normally 36 days after your baseline audit)`;
 /** The guarantee sentence for a NEW sale on a plan: v7's for Complete and Essential, v5's FINDABLE_GUARANTEE (passed in)
  *  for the old staff-only plan. */
 export function guaranteeForPlan(p: PaymentPlan, v5Guarantee: string): string {
-  return p === 'legacy_twelve' ? v5Guarantee : V7_GUARANTEE;
+  return p === 'legacy_twelve' ? v5Guarantee : NEW_SALE_GUARANTEE;
 }
 /** The guarantee sentence for a client by the version they SIGNED (v6 keeps its 14 days; v7 is 7). */
 export function guaranteeForSigned(version: string | null | undefined, p: PaymentPlan, v5Guarantee: string): string {
   if (p === 'legacy_twelve') return v5Guarantee;
+  if (version === 'v8') return V8_GUARANTEE;
   return version === 'v6' ? V6_GUARANTEE : V7_GUARANTEE;
 }
 /** When monthly payments start, by the version signed (v6: 14-day window from the results; v7: 7 days, from the baseline). */
 export function monthlyStartWordsFor(version: string | null | undefined): string {
+  if (version === 'v8') return MONTHLY_START_V8_WORDS;
   return isV7Family(version) ? MONTHLY_START_V7_WORDS : MONTHLY_START_V3_WORDS;
 }
 
-/** The terms a rep reads out before the link (Quick Close), per plan. Built from the constants. New sales are v7. */
+/** The terms a rep reads out before the link (Quick Close), per plan. Built from the constants. New sales are v8. */
 export function planTermsLines(p: PaymentPlan): string[] {
   const s = PAYMENT_PLAN_SPEC[p];
   if (p === 'full') return [`${PLAN_PRODUCT_NAME.essential}: ${gbpWords(s.firstGbp)} today, paid once. Nothing more to pay`, planAfterWords(p)];
@@ -311,7 +327,7 @@ export function planTermsLines(p: PaymentPlan): string[] {
   const head = `${PLAN_PRODUCT_NAME[planProduct(p)]}: ${gbpWords(s.firstGbp)} today`;
   return [
     head,
-    `Then ${gbpWords(s.monthlyGbp)} a month, starting ${MONTHLY_START_V7_WORDS}`,
+    `Then ${gbpWords(s.monthlyGbp)} a month, starting ${NEW_SALE_MONTHLY_START_WORDS}`,
     `${s.totalPayments} payments in total, today's included (${gbpWords(planTotalGbp(p))})`,
     ...(p === 'complete' ? [`Includes everything in Essential, plus ${COMPLETE_EXTRAS.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ')}`] : []),
     planAfterWords(p),
@@ -362,7 +378,7 @@ export function cardSavedNoticeForPlan(p: PaymentPlan): string {
   const s = PAYMENT_PLAN_SPEC[p];
   if (p === 'full') return `You pay ${gbpWords(s.firstGbp)} today and nothing more for the plan. ${planAfterWords(p)} That is what your signed agreement says.`;
   if (p === 'complete_upfront') return `You pay ${gbpWords(s.firstGbp)} today, one payment, and nothing more for the ${COMPLETE_UPFRONT_MONTHS} months. ${planAfterWords(p)} That is what your signed agreement says.`;
-  return `You pay ${gbpWords(s.firstGbp)} today. We save your card. ${gbpWords(s.monthlyGbp)} a month starts ${MONTHLY_START_V7_WORDS}. ${s.totalPayments} payments in total, including today's. ${planAfterWords(p)} That is what your signed agreement says.`;
+  return `You pay ${gbpWords(s.firstGbp)} today. We save your card. ${gbpWords(s.monthlyGbp)} a month starts ${NEW_SALE_MONTHLY_START_WORDS}. ${s.totalPayments} payments in total, including today's. ${planAfterWords(p)} That is what your signed agreement says.`;
 }
 
 /** The monthly a paid client pays (emails: "your monthly payment of £X"). Pay in full has none. */

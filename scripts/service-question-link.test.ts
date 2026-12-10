@@ -59,7 +59,7 @@ for (const [say, intent] of [
 console.log('3. every existing rule still holds');
 {
   const price = draftOf(later(them('how much is it?')));
-  const { body } = { body: PLAYBOOK.how_much.line.replace(/ Quick call, or a voice note to go through it\?$/, '') };
+  const { body } = { body: PLAYBOOK.how_much.line.replace(/ Quick call\?$/, '') };
   ok(!!price.text && price.text.includes(body), 'the price line is still word for word');
   ok(!!price.text && price.text.toLowerCase().includes(GUARANTEE_LINE.toLowerCase()), 'the guarantee is only the sheet\'s words');
   const scam = draftOf(later(them('is this a scam?')));

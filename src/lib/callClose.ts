@@ -10,10 +10,10 @@
    🔴 ONE PLAN (agreement v5, Paul, 2026-10-16): FINDABLE BUILD, whatever website they have. Findable Optimise is
       WITHDRAWN and is never offered here (routeOffer still describes it, for a pre-v5 client's record only).
       The minimum term is said in PAYMENTS ("12 payments in total"), never as months.
-   ⛔ THE GUARANTEE IS THE MEASURED NUMBER OR THE £99 BACK — never a ranking, a citation, a recommendation
-      or "AI will name you". GUARANTEE_HEADLINE is findable.live's own line (Guarantee.astro, Pricing.astro);
-      the spoken explanation is V7_GUARANTEE's facts said aloud (four weeks, same questions, 7 days,
-      everything paid back; agreement v7, 2026-10-30). The rep-facing caution says what must never be promised.
+   ⛔ THE GUARANTEE IS THE WEBSITE GOING LIVE (agreement v8, Paul, 2026-12-10): live within 7 days of domain access with no
+      browser warnings, or everything paid back. Never a ranking, a citation, a recommendation, "AI will name you" or
+      "it can't be hacked". GUARANTEE_HEADLINE is findable.live's own sentence (byte-locked); the spoken explanation
+      says the same facts aloud. The rep-facing caution says what must never be promised.
    ⛔ AFTER PAYMENT reads QUICK_CLOSE_AFTER_PAYMENT (quickClose.ts) — the dialog's own list, not a copy.
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import {
@@ -23,7 +23,7 @@ import {
 import { QUICK_CLOSE_AFTER_PAYMENT, QUICK_CLOSE_PROMISE } from './quickClose.ts';
 import { afterTermRepLine } from './planTerms.ts';
 import type { SiteSource } from './leadWebsiteKind.ts';
-import { CLIENT_PAYMENT_PLANS, FULL_PAY_HOSTING_INCLUDED_MONTHS, MONTHLY_START_V7_WORDS, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, V7_REFUND_WINDOW_DAYS, gbpWords, planShortLine, planTotalGbp } from './paymentPlans.ts';
+import { CLIENT_PAYMENT_PLANS, FULL_PAY_HOSTING_INCLUDED_MONTHS, NEW_SALE_MONTHLY_START_WORDS, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, gbpWords, planShortLine, planTotalGbp } from './paymentPlans.ts';
 import { FINDABLE_CONTINUING_GBP } from './findableOffer.ts';
 
 /** findable.live's guarantee line, word for word (findable-site Guarantee.astro / Pricing.astro).
@@ -34,8 +34,8 @@ export const GUARANTEE_HEADLINE = QUICK_CLOSE_PROMISE;
 /** The first monthly payment, said aloud. 🔴 v3 (2026-10-05, clause 5.6): the day after the refund window
  *  closes — never "six weeks after today" any more (FINDABLE_MONTHLY_DELAY_DAYS is legacy timing). */
 const WEEKS_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-/* 2026-10-30: every plan offered on a call signs v7, so the start is v7's (the day after the 7-day window). */
-export const MONTHLY_STARTS_SPOKEN = MONTHLY_START_V7_WORDS;
+/* 2026-12-10: every plan offered on a call signs v8, so the first monthly is 30 days after the new website goes live. */
+export const MONTHLY_STARTS_SPOKEN = NEW_SALE_MONTHLY_START_WORDS;
 const REMEASURE_SPOKEN = `${WEEKS_WORDS[REMEASURE_WEEKS_STANDARD] ?? REMEASURE_WEEKS_STANDARD} weeks`;
 
 export interface CallRouteOffer {
@@ -116,8 +116,8 @@ export function buildCallClose(source: SiteSource | null | undefined): CallClose
     routeNote: note,
     guarantee: {
       headline: GUARANTEE_HEADLINE,
-      spoken: `We measure how often AI names you before we start, then ask the same questions again after ${REMEASURE_SPOKEN}. If that number hasn't gone up, you email us within ${V7_REFUND_WINDOW_DAYS} days of the date we send your four-week audit results and get back everything you've paid.`,
-      caution: 'Never promise a ranking, a recommendation or that AI will name them. The promise is the measured number, or their money back.',
+      spoken: `Once you give us access to your domain, your new secure site is live within 7 days, with no browser warnings. If it isn't, you get back everything you've paid and you can cancel. We also measure how often AI names you before we start and again after ${REMEASURE_SPOKEN}, but that's included work, not part of the guarantee.`,
+      caution: 'Never promise a ranking, a recommendation, that AI will name them, or that the site can never be hacked. The promise is the site live within 7 days of domain access with no browser warnings, or their money back.',
     },
     monthly: `The monthly is a new page every month, a monthly check of what AI says about you, adjustments as we go, and ${routes[0] === 'build' ? 'hosting and looking after the website' : 'keeping your site right'}.`,
     afterPayment: QUICK_CLOSE_AFTER_PAYMENT,

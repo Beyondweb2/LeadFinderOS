@@ -20,7 +20,7 @@ import { AI_OVERVIEW_CONTEXT_LABEL, AI_OVERVIEW_LABEL, AI_OVERVIEW_NOT_SCORED, A
    dependency-free constant files, so nothing heavy joins those bundles. */
 import { FINDABLE_CONTACT_EMAIL, FINDABLE_CONTACT_WHATSAPP, FINDABLE_GUARANTEE } from './findableOffer.ts';
 /* 2026-10-30: a new sale signs agreement v7, so the report speaks v7 (7-day claim window, everything paid back, two plans). */
-import { MONTHLY_START_V7_WORDS, V7_CLAIM_SENTENCE, plansReplyLine } from './paymentPlans.ts';
+import { NEW_SALE_GUARANTEE, NEW_SALE_MONTHLY_START_WORDS, V8_CLAIM_SENTENCE, plansReplyLine } from './paymentPlans.ts';
 import { BASELINE_QUESTIONS } from './auditQuestionCounts.ts';
 import { isGenericSchemaGap, type CrawlFault } from './crawlCheck.ts';
 import { siteShotCaption } from './siteShot.ts';
@@ -536,10 +536,13 @@ function siteCheckPendingSection(): string {
 /* The approved no-website words, ONE copy: the ordinary report's section below and the six-answer
    quick report's panel (renderQuickCheckReport) both print exactly these. */
 const NO_WEBSITE_TITLE_HTML = "You don&rsquo;t have a website yet, so we&rsquo;ll build you one.";
-/** The offer in one line for a prospect's report: both v7 plans and when the monthly starts (2026-10-30). */
+/** The offer in one line for a prospect's report: both plans and when the monthly starts (v8, 2026-12-10). */
 function reportPlansLine(): string {
-  return 'There are two plans: ' + plansReplyLine() + '. Monthly payments start ' + MONTHLY_START_V7_WORDS + '.';
+  return 'There are two plans: ' + plansReplyLine() + '. Monthly payments start ' + NEW_SALE_MONTHLY_START_WORDS + '.';
 }
+/** v8 (2026-12-10): the guarantee under the report is the WEBSITE guarantee (agreement v8 5.3, 5.4), byte-locked words, and it
+ *  is said plainly that no AI result is promised, so this page's score can never read as the thing the refund is judged on. */
+const REPORT_PROMISE_TEXT = 'Our guarantee is about your new website. ' + NEW_SALE_GUARANTEE + ' ' + V8_CLAIM_SENTENCE + ' AI visibility work is included, but we never promise that AI will name you.';
 function noWebsiteBodyHtml(prospectOnly = false): string {
   /* A prospect-only country (Australia) gets the same words WITHOUT the offer sentence — no price, no payment count. */
   return `AI can&rsquo;t recommend a business it can&rsquo;t read, and right now there&rsquo;s nothing for it to read.
@@ -2142,7 +2145,7 @@ export function renderReportHtml(d: AiAuditReportData, opts: { sixAnswerQuickLay
   const quickFooter = concept4 ? renderQuickCheckFooter({
     pitch: !(d.hidePitch || d.paidSummary), startBtn, requestCallBtn, waHref,
     /* No guarantee card for a prospect-only country: the locked sentence names the £99 (renderQuickCheckFooter drops an empty one). */
-    promiseHtml: d.prospectOnly === true ? '' : `Your guarantee is judged on a full ${BASELINE_QUESTIONS}-question measurement we run after you join, not on this quick check. ${esc(V7_CLAIM_SENTENCE)}`,
+    promiseHtml: d.prospectOnly === true ? '' : esc(REPORT_PROMISE_TEXT),
     businessName: d.businessName, dateLabel: d.generatedAtLabel, measuredOnHtml, noteHtml: footNoteHtml,
   }) : "";
 
@@ -3070,14 +3073,15 @@ ${concept4 || d.hidePitch || d.paidSummary || quickIncomplete ? "" : `
         <a class="cta-btn wa" href="${waHref}" target="_blank" rel="noopener noreferrer">Ask me anything</a>
       </div>
       <a class="cta-site" href="${esc(REPORT_SITE_URL)}" target="_blank" rel="noopener noreferrer">See how it works at findable.live &rarr;</a>
-      <!-- ⛔ THE REFUND SENTENCE IS REMEASURE_CLAIM_SENTENCE, VERBATIM/BYTE-LOCKED (Paul, 2026-09-16).
+      <!-- 🔴 v8 (2026-12-10): THE PROMISE IS NOW THE WEBSITE GUARANTEE (REPORT_PROMISE_TEXT), byte-locked words, never an AI result.
+           ⛔ THE REFUND SENTENCE IS REMEASURE_CLAIM_SENTENCE, VERBATIM/BYTE-LOCKED (Paul, 2026-09-16).
            The layout changed; the sentence does not. Not the shortened mockup version, not paraphrased
            — it is the promise the checkout and the refunds page carry, and it must read identically.
            ⛔ AND IT IS NOT JUDGED ON THIS PAGE'S NUMBER (2026-10-04, Session C C-06 / M-026). On a quick
            check the sentence sat directly under a 3-question score, so "that number" read as THIS
            figure. The line in front says which number the guarantee is judged on; the locked sentence
            follows it unchanged. -->
-      ${d.prospectOnly === true ? '' : `<p class="cta-promise">Your guarantee is judged on a full ${BASELINE_QUESTIONS}-question measurement we run after you join, not on this quick check. ${esc(V7_CLAIM_SENTENCE)}</p>`}
+      ${d.prospectOnly === true ? '' : `<p class="cta-promise">${esc(REPORT_PROMISE_TEXT)}</p>`}
     </section>`}
 
 ${concept4 ? quickFooter : `

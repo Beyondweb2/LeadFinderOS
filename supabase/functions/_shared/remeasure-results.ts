@@ -33,7 +33,7 @@ import { PAYMENT_PLAN_SPEC, isPaymentPlan } from "../../../src/lib/paymentPlans.
 import { qaEmailHold } from "./qa-guard.ts";
 import { REPORT_PUBLIC_ORIGIN, remeasureWeeksFor } from "../../../src/lib/findableOffer.ts";
 import { reportOnceAnHour } from "./audit-baseline.ts";
-import { REFUND_WINDOW_DAYS_V7, continuingModeFor, isOptionBTerms, isV7Terms, paymentStart } from "../../../src/lib/clientTimeline.ts";
+import { REFUND_WINDOW_DAYS_V7, continuingModeFor, isOptionBTerms, isV7Terms, isV8Terms, paymentStart } from "../../../src/lib/clientTimeline.ts";
 import { loadTimelineFacts, schedulePaymentStart } from "./client-terms.ts";
 import { storedRemeasureWeeks } from "../../../src/lib/remeasureFill.ts";
 
@@ -172,6 +172,8 @@ export async function resultsTermsCopy(service: Client, lead: RemeasureBundle["l
       v3Terms,
       continuingMode: v3 ? continuingModeFor(v3.facts.terms, v3.facts.route) : undefined,
       refundWindowDays: v3 && isV7Terms(v3.facts.terms) ? REFUND_WINDOW_DAYS_V7 : null,
+      /* v8: the website guarantee. No refund offer on the results (agreement v8 5.10). */
+      deliveryGuarantee: !!v3 && isV8Terms(v3.facts.terms),
     },
   };
 }
@@ -308,7 +310,7 @@ export async function maybeSendRemeasureResults(service: Client, auditId: string
 
   /* The outcome lives on the replay audit's first run results (jsonb, no migration), like the
      free-check stamp: what was sent, to whom, when, the provider id, and the window close. */
-  const stamp = { at: nowIso, billing_starts: billingStartIso, to, provider_message_id: providerMessageId, error, window_days: copy.refundWindowDays ?? REMEASURE_CLAIM_WINDOW_DAYS, went_up: copy.wentUp, within_noise: copy.withinNoise, before: comparison.before, after: comparison.after };
+  const stamp = { at: nowIso, billing_starts: billingStartIso, to, provider_message_id: providerMessageId, error, window_days: copy.deliveryGuarantee ? null : (copy.refundWindowDays ?? REMEASURE_CLAIM_WINDOW_DAYS), went_up: copy.wentUp, within_noise: copy.withinNoise, before: comparison.before, after: comparison.after };
   const firstRun = replayRuns[0];
   if (firstRun) {
     const { data: rr } = await service.from("ai_audit_runs").select("results").eq("id", firstRun.id).maybeSingle();

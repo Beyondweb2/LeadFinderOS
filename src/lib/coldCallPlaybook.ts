@@ -55,7 +55,7 @@ import { isRealSend } from './realSend.ts';
 import { REPORT_LINK_TEMPLATES } from './templateAttribution.ts';
 import { readableTemplateBody } from './templateBodies.ts';
 import { FINDABLE_CONTINUING_GBP, FINDABLE_GUARANTEE, FINDABLE_SETUP_PRICE_GBP, reportPublicUrl, totalPaymentsFor } from './findableOffer.ts';
-import { V7_GUARANTEE, plansSpoken } from './paymentPlans.ts';
+import { NEW_SALE_GUARANTEE, plansSpoken } from './paymentPlans.ts';
 import { afterTermRepLine, planSpoken } from './planTerms.ts';
 import { shortReportUrl } from './reportSlug.ts';
 import { classifyLeadWebsite, type SiteSource } from './leadWebsiteKind.ts';
@@ -801,7 +801,7 @@ export function buildColdCallPlaybook(input: PlaybookInput): ColdCallPlaybook {
   const offer = {
     lines: [
       planSpoken(),
-      V7_GUARANTEE,
+      NEW_SALE_GUARANTEE,
     ],
     /* v5 (2026-10-16): ONE plan, Findable Build. After its payments the site is theirs; £29.99 only if they want it. */
     /* 2026-10-29: three ways to pay (paymentPlans.ts). The site is theirs once the final payment clears. */

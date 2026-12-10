@@ -33,12 +33,12 @@ for (const bad of ['legacy_twelve', 'FULL', 'monthly', 6, true, {}]) {
 }
 
 console.log('── 2. dry run: the row → agreement version + first payment (what client-agreement / findable-checkout do) ──');
-const expect: Array<[PaymentPlan | null, 'v5' | 'v7.1', number, PaymentPlan]> = [
-  ['complete', 'v7.1', 99, 'complete'],
-  ['complete_upfront', 'v7.1', 999, 'complete_upfront'],
-  ['full', 'v7.1', 499, 'full'],
-  ['six', 'v7.1', 99, 'six'],
-  ['twelve', 'v7.1', 99, 'twelve'],
+const expect: Array<[PaymentPlan | null, 'v5' | 'v8', number, PaymentPlan]> = [
+  ['complete', 'v8', 99, 'complete'],
+  ['complete_upfront', 'v8', 999, 'complete_upfront'],
+  ['full', 'v8', 499, 'full'],
+  ['six', 'v8', 99, 'six'],
+  ['twelve', 'v8', 99, 'twelve'],
   [null, 'v5', 99, 'legacy_twelve'],   // the no-plan path: unchanged
 ];
 for (const [sent, version, gbp, planOnRow] of expect) {

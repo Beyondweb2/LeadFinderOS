@@ -6,7 +6,7 @@ import {
   PAYMENT_PLAN_SPEC, PAY_IN_FULL_GBP, REDUCED_MONTHLY_GBP, CLIENT_PAYMENT_PLANS, STAFF_ONLY_PAYMENT_PLANS, FULL_PAY_HOSTING_INCLUDED_MONTHS,
   planTotalGbp, recurringPaymentsForPlan, planHasInstalments, paymentPlanFromRow, paymentPlanFromMeta, agreementVersionForPlan,
   planShortLine, planTermsLines, cardSavedNoticeForPlan, checkoutLineNameForPlan, paymentOptionsSummary, gbpWords, planAvailable,
-  unavailablePlans, PLAN_UNAVAILABLE_TEXT, V6_GUARANTEE, V6_GUARANTEE_HEADLINE, V7_GUARANTEE, V7_REFUND_WINDOW_DAYS, guaranteeForPlan, guaranteeForSigned, planAgreementWords, threeWaysSpoken,
+  unavailablePlans, PLAN_UNAVAILABLE_TEXT, V6_GUARANTEE, V6_GUARANTEE_HEADLINE, V7_GUARANTEE, V7_REFUND_WINDOW_DAYS, V8_GUARANTEE, NEW_SALE_GUARANTEE, guaranteeForPlan, guaranteeForSigned, planAgreementWords, threeWaysSpoken,
   planProduct, DEFAULT_PAYMENT_PLAN, COMPLETE_EXTRAS, ESSENTIAL_SUMMARY, publicPlanCatalogue, readSignupPaymentPlan, plansReplyLine,
 } from '../src/lib/paymentPlans.ts';
 import { FINDABLE_CONTINUING_GBP, FINDABLE_GUARANTEE, FINDABLE_MONTHLY_GBP, FINDABLE_SETUP_PRICE_GBP, serviceRouteForTotal } from '../src/lib/findableOffer.ts';
@@ -30,8 +30,8 @@ ok(FINDABLE_SETUP_PRICE_GBP === 99 && FINDABLE_CONTINUING_GBP === 29.99 && FULL_
 ok(!CLIENT_PAYMENT_PLANS.includes('legacy_twelve') && STAFF_ONLY_PAYMENT_PLANS.includes('legacy_twelve'), 'the old plan is staff-only, never a client option');
 
 console.log('Which agreement each plan is signed on');
-ok(agreementVersionForPlan('legacy_twelve') === 'v5' && CLIENT_PAYMENT_PLANS.every((p) => agreementVersionForPlan(p) === 'v7.1'), 'old plan v5; Complete and Essential v7.1 (2026-11-03)');
-ok(SIGNABLE_VERSIONS.includes('v5') && SIGNABLE_VERSIONS.includes('v7.1') && !SIGNABLE_VERSIONS.includes('v6') && !SIGNABLE_VERSIONS.includes('v7'), 'v5 and v7.1 can be signed; v6 and v7 are archived (never signed again)');
+ok(agreementVersionForPlan('legacy_twelve') === 'v5' && CLIENT_PAYMENT_PLANS.every((p) => agreementVersionForPlan(p) === 'v8'), 'old plan v5; Complete and Essential v8 (2026-12-10)');
+ok(SIGNABLE_VERSIONS.includes('v5') && SIGNABLE_VERSIONS.includes('v8') && !SIGNABLE_VERSIONS.includes('v6') && !SIGNABLE_VERSIONS.includes('v7') && !SIGNABLE_VERSIONS.includes('v7.1'), 'v5 and v8 can be signed; v6, v7 and v7.1 are archived (never signed again)');
 ok(commercialTermsFor('v6') === 'csa_v6_option_b' && isOptionBTerms('csa_v6_option_b') && continuingModeFor('csa_v6_option_b', 'build') === 'optional', 'v6 terms: Option B timing, hosting opt-in after the plan');
 ok(paymentPlanFromRow({}) === 'legacy_twelve' && paymentPlanFromRow({ payment_plan: null }) === 'legacy_twelve', 'a blank sign-up row is the v5 offer (rows made before plans; findable.live self-service)');
 ok(paymentPlanFromRow({ payment_plan: 'twelve' }) === 'twelve' && paymentPlanFromRow({ payment_plan: 'nonsense' }) === null, 'a stored plan reads positively; junk is refused');
@@ -67,7 +67,8 @@ ok(!/cancel any time|no commitment/i.test(paymentOptionsSummary() + CLIENT_PAYME
 console.log('The guarantee');
 ok(V6_GUARANTEE_HEADLINE === 'We improve AI visibility or you get your money back.', 'the headline is exactly Paul\'s words');
 ok(/within 14 days of your results/.test(V6_GUARANTEE) && /same questions and the same engines/.test(V6_GUARANTEE) && /refund everything you have paid/.test(V6_GUARANTEE), 'v6: same questions, 14 days, refund everything paid');
-ok(guaranteeForPlan('legacy_twelve', FINDABLE_GUARANTEE) === FINDABLE_GUARANTEE && guaranteeForPlan('full', FINDABLE_GUARANTEE) === V7_GUARANTEE && guaranteeForPlan('complete', FINDABLE_GUARANTEE) === V7_GUARANTEE, 'old plan keeps the v5 guarantee; Complete and Essential the v7 one');
+ok(guaranteeForPlan('legacy_twelve', FINDABLE_GUARANTEE) === FINDABLE_GUARANTEE && guaranteeForPlan('full', FINDABLE_GUARANTEE) === NEW_SALE_GUARANTEE && guaranteeForPlan('complete', FINDABLE_GUARANTEE) === NEW_SALE_GUARANTEE && NEW_SALE_GUARANTEE === V8_GUARANTEE, 'old plan keeps the v5 guarantee; Complete and Essential the v8 website guarantee');
+ok(guaranteeForSigned('v7.1', 'complete', FINDABLE_GUARANTEE) === V7_GUARANTEE && guaranteeForSigned('v8', 'complete', FINDABLE_GUARANTEE) === V8_GUARANTEE, 'a v7.1 signer keeps the v7 guarantee; a v8 signer has the website guarantee');
 ok(read('src/lib/findableOffer.ts').includes(`"questions and the same engines. If that number has not gone up, email us within 14 days of your " +`), 'FINDABLE_GUARANTEE (byte-locked with findable.live) is unchanged');
 
 console.log('Agreement v6');

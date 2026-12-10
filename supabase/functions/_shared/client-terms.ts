@@ -16,7 +16,7 @@
 // ⛔ THE CONTINUING SERVICE PRICE IS NEVER CHARGED FROM HERE. The minimum term's cancel_at is kept at its end; the Continuing
 //    Service is Paul's manual step until CONTINUING_SERVICE_AUTOMATION.stripeSwitch is turned on.
 import {
-  COMMERCIAL_TERMS_V7, CONTINUING_SERVICE_AUTOMATION, OPTION_B_TIMING, REFUND_WINDOW_DAYS_V7, RESULTS_DAY_V7, chargeAllowedOn, isOptionBTerms, isV7Terms, paymentStart, timelineActions, ukDay, ukDayAtHourIso, ukDayWords,
+  COMMERCIAL_TERMS_V7, COMMERCIAL_TERMS_V8, PAYMENT_START_DAYS_AFTER_GO_LIVE_V8, isV8Terms, CONTINUING_SERVICE_AUTOMATION, OPTION_B_TIMING, REFUND_WINDOW_DAYS_V7, RESULTS_DAY_V7, chargeAllowedOn, isOptionBTerms, isV7Terms, paymentStart, timelineActions, ukDay, ukDayAtHourIso, ukDayWords,
   type TimelineFacts,
 } from "../../../src/lib/clientTimeline.ts";
 import { recurringPaymentsFor, serviceRouteForTotal, isServiceRoute, type ServiceRoute } from "../../../src/lib/findableOffer.ts";
@@ -81,7 +81,7 @@ export async function loadTimelineFacts(service: Service, leadId: string): Promi
   if (error) throw error;
   if (!terms) return null;
   const { data: lead, error: leadErr } = await service.from("outreach_leads")
-    .select("id,business_name,email,status,service_terminated_at,contract_total_payments,payment_plan,remeasure_results_sent_at,stripe_subscription_id,payment_date,baseline_audit_id")
+    .select("id,business_name,email,status,service_terminated_at,contract_total_payments,payment_plan,remeasure_results_sent_at,stripe_subscription_id,payment_date,baseline_audit_id,site_first_live_at")
     .eq("id", leadId).maybeSingle();
   if (leadErr) throw leadErr;
   if (!lead) return null;
@@ -116,6 +116,8 @@ export async function loadTimelineFacts(service: Service, leadId: string): Promi
        payments, and the Payment Start write below re-set Stripe's cancel_at to 11 payments instead of 5. */
     recurringPaymentsNeeded: isPaymentPlan(lead.payment_plan) ? recurringPaymentsForPlan(lead.payment_plan) : null,
     baselineAt,
+    /* v8: the Go-Live Date (5.3) decides the first monthly (5.6). Read only on v8 terms, so no earlier client's dates move. */
+    siteLiveAt: isV8Terms(t.commercial_terms) ? ((lead.site_first_live_at as string | null) ?? null) : null,
   };
   return { terms: t, facts, lead: lead as Record<string, unknown> };
 }
@@ -232,7 +234,27 @@ export async function schedulePaymentStart(service: Service, leadId: string, act
 /* ══ THE ACCESS DATE EMAIL (clause 5.1: "We will confirm the date to you by email") ═══════════════════ */
 /* v7 (2026-10-30): day 0 is the completed baseline, results day 28, then the 7-day Refund Window (5.4, 5.6), so a v7
    client is told that instead of the v3 to v6 Access Date clock and its 14 days. */
-export function accessDateEmail(i: { businessName: string; accessDay: string; resultsTargetDay: string; v7?: boolean }): { subject: string; text: string } {
+export function accessDateEmail(i: { businessName: string; accessDay: string; resultsTargetDay: string; v7?: boolean; v8?: boolean }): { subject: string; text: string } {
+  /* v8 (2026-12-10): the guarantee is the website going live (5.3), not the audit. The audits are for information only (5.10). */
+  if (i.v8) {
+    return {
+      subject: `Your Findable Access Date - ${i.businessName}`,
+      text: [
+        "Hello,",
+        "",
+        `Thank you for giving us the access and information we need. This email confirms your Access Date under clause 5.1 of your Client Service Agreement: ${ukDayWords(i.accessDay)}.`,
+        "",
+        `We now take your baseline AI visibility measurement, before we change anything, and send you the list of questions with your baseline result. We measure again ${RESULTS_DAY_V7} days after the baseline and send you the results. These audits are for your information: no refund, payment or payment date depends on them.`,
+        "",
+        `Your guarantee is about your new website: it is live on your domain within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny (clause 5.3). If your plan has monthly payments, the first is taken ${PAYMENT_START_DAYS_AFTER_GO_LIVE_V8} days after your new website goes live.`,
+        "",
+        "If anything about this date looks wrong, just reply to this email.",
+        "",
+        "Paul",
+        "Findable",
+      ].join("\n"),
+    };
+  }
   return {
     subject: `Your Findable Access Date - ${i.businessName}`,
     text: [
@@ -305,6 +327,7 @@ const TIMELINE_ACTION_TITLE: Record<string, string> = {
   results_due: "formal results due",
   payment_start_unscheduled: "Payment Start Date not set in Stripe",
   baseline_not_taken: "baseline not taken, first monthly not scheduled",
+  site_not_live: "website not live yet, first monthly not scheduled",
   continuing_prepare: "Continuing Service reminder due",
   continuing_reminder_overdue: "Continuing Service reminder OVERDUE",
   continuing_decision: "Continuing Service starts soon",
@@ -314,9 +337,11 @@ const TIMELINE_ACTION_TITLE: Record<string, string> = {
    Every v7 client whose derived Payment Start Date (clientTimeline.paymentStartV7) is not the one confirmed in Stripe gets
    schedulePaymentStart: once the baseline is taken (day 36), again when the results go out (later if they were late), and
    daily while late results slide the provisional date (V7_SLIDE_LEAD_DAYS). Before the baseline nothing is scheduled; the
-   client shows on What needs you instead. ⛔ Only v7: v3 to v6 keep their rule (set when the results are sent). */
+   client shows on What needs you instead. ⛔ Only v7 and v8: v3 to v6 keep their rule (set when the results are sent).
+   v8 (2026-12-10): the same daily pass sets a v8 client's first monthly to 30 days after the Go-Live Date (paymentStartV8)
+   on the first run after the site is recorded live. Not live = nothing scheduled, Stripe keeps its hold. */
 export async function scheduleV7PaymentStarts(service: Service, nowIso: string = new Date().toISOString()): Promise<{ checked: number; scheduled: number; refused: number; failed: number }> {
-  const { data: rows, error } = await service.from("client_service_terms").select("lead_id").eq("commercial_terms", COMMERCIAL_TERMS_V7).order("lead_id").limit(1000);
+  const { data: rows, error } = await service.from("client_service_terms").select("lead_id").in("commercial_terms", [COMMERCIAL_TERMS_V7, COMMERCIAL_TERMS_V8]).order("lead_id").limit(1000);
   if (error) throw error;
   let scheduled = 0, refused = 0, failed = 0;
   for (const r of (rows ?? []) as { lead_id: string }[]) {

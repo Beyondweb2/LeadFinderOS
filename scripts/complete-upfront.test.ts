@@ -27,7 +27,7 @@ const U = 'complete_upfront' as const;
   ok(P.planProduct(U) === 'complete' && P.isCompletePlan(U) && P.isCompletePlan('complete') && !P.isCompletePlan('full'), 'it is Findable Complete');
   ok(P.CLIENT_PAYMENT_PLANS.join() === 'complete,complete_upfront,full,six,twelve', 'monthly first, then up front, then Essential');
   ok(P.DEFAULT_PAYMENT_PLAN === 'complete', 'monthly stays the default');
-  ok(P.guaranteeForPlan(U, 'x') === P.V7_GUARANTEE, 'the same guarantee as Complete (refund = everything paid)');
+  ok(P.guaranteeForPlan(U, 'x') === P.NEW_SALE_GUARANTEE && P.guaranteeForPlan('complete', 'x') === P.NEW_SALE_GUARANTEE, 'the same guarantee as Complete (the v8 website guarantee, refund = everything paid)');
   ok(/save £189/.test(P.planShortLine(U)) && /£999 once/.test(P.planShortLine(U)), 'the short line says the price and the saving');
 
   console.log('2. monthly Complete has not moved');
@@ -65,9 +65,9 @@ const U = 'complete_upfront' as const;
   ok(/complete_upfront/.test(read('scripts/commission-owed.test.ts')), 'the money itself is proved in commission-owed.test.ts: rate on £999, due date, no trailing');
 
   console.log('6. the agreement: v7 untouched, v7.1 is what new signers sign');
-  ok(P.agreementVersionForPlan(U) === 'v7.1' && P.agreementVersionForPlan('complete') === 'v7.1' && P.agreementVersionForPlan('six') === 'v7.1', 'every new Complete or Essential signature is v7.1');
+  ok(P.agreementVersionForPlan(U) === 'v8' && P.agreementVersionForPlan('complete') === 'v8' && P.agreementVersionForPlan('six') === 'v8', 'every new Complete or Essential signature is v8 (2026-12-10)');
   ok(P.agreementVersionForPlan('legacy_twelve') === 'v5', 'the old staff-only plan stays on v5');
-  ok(SIGNABLE_VERSIONS.join() === 'v5,v7.1' && PUBLIC_AGREEMENT_VERSION === 'v7.1', 'v7 can no longer be signed');
+  ok(SIGNABLE_VERSIONS.join() === 'v5,v8' && PUBLIC_AGREEMENT_VERSION === 'v8', 'v7 and v7.1 can no longer be signed (v7.1 signers keep what they signed)');
   ok(await sha256Hex(versionTemplateText('v7')) === '77702a369863f18b02872bc9308fa9088fac3ad197248f7058636edab2b0a5f0', 'v7 has not changed by a word (the fingerprint main had before v7.1)');
   const v71 = agreementVersion('v7.1'), v7 = agreementVersion('v7');
   const num = (v: typeof v7, n: string) => (v.body.find((b) => b.kind === 'clause' && (b as { num?: string }).num === n) as { text?: string } | undefined)?.text ?? '';

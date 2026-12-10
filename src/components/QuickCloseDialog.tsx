@@ -18,14 +18,14 @@ import { notifyLeadChanged } from '@/lib/leadSync';
 import { leadRpc } from '@/lib/leadRpc';
 import { addMobileRefusalWords, leadHasMobile, offerAddMobile, typedMobileProblem } from '@/lib/leadAddMobile';
 import {
-  APPROACH_LABEL, APPROACH_ROUTE, QC_REVIEW_HEADING, ROUTE_WITHDRAWN_TEXT, TIED_IN_DECLINE_HEADING, TIED_IN_DECLINE_REASON, QUICK_CLOSE_AGREEMENT_LINE, QUICK_CLOSE_GUARANTEE_LINES, QUICK_CLOSE_STATE_LABEL,
+  APPROACH_LABEL, APPROACH_ROUTE, QC_REVIEW_HEADING, ROUTE_WITHDRAWN_TEXT, TIED_IN_DECLINE_HEADING, TIED_IN_DECLINE_REASON, QUICK_CLOSE_AGREEMENT_LINE, QUICK_CLOSE_GUARANTEE_LINES, QUICK_CLOSE_STATE_LABEL, quickCloseGuaranteeLines,
   linkTimeLeftWords, quickCloseScript, routeAfterAnswer, routeSwitchText, routeOwnershipLine, routePaymentsShort, closeTermsLines, closeChipText, firstPaymentGbp,
   type QcApproach, type QcCallNotes, type CloseRoute, type QcLinkShare, type OfferFit, type QuickCloseAnswers, type QuickCloseGate, type QuickCloseState,
 } from '@/lib/quickClose';
 import type { LinkRoute } from '@/lib/paymentLinkRoute';
 import { SERVICE_ROUTE_NAME, isSaleableRoute, type ServiceRoute } from '@/lib/findableOffer';
 import { cn } from '@/lib/utils';
-import { COMPLETE_EXTRAS, COMPLETE_PAYMENT_PLANS, COMPLETE_UPFRONT_MONTHS, ESSENTIAL_PAYMENT_PLANS, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, PLAN_PRODUCT_NAME, V7_WINDOW_START_LINE, completeUpfrontSavingGbp, gbpWords, guaranteeForPlan, planShortLine, planTotalGbp, type PaymentPlan } from '@/lib/paymentPlans';
+import { COMPLETE_EXTRAS, COMPLETE_PAYMENT_PLANS, COMPLETE_UPFRONT_MONTHS, ESSENTIAL_PAYMENT_PLANS, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, PLAN_PRODUCT_NAME, completeUpfrontSavingGbp, gbpWords, planShortLine, planTotalGbp, type PaymentPlan } from '@/lib/paymentPlans';
 import { ClosePanel } from '@/components/ClosePanel';
 import { useSmsLink } from '@/components/SmsLinkSend';
 import { PROSPECT_ONLY_DETAIL } from '@/lib/prospectOnly';
@@ -152,7 +152,7 @@ function PlanPicker({ chosen, busy, unavailable, onPick }: { chosen: PaymentPlan
     <div className="mt-3 space-y-2.5" data-testid="qc-plan-picker">
       <div className="rounded-xl bg-muted/30 p-2.5 text-sm ring-1 ring-inset ring-border/60" data-testid="qc-picker-guarantee">
         <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className={cn('h-4 w-4 shrink-0', EMPHASIS_TEXT)} />{QUICK_CLOSE_GUARANTEE_LINES[0]}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{V7_WINDOW_START_LINE}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{QUICK_CLOSE_GUARANTEE_LINES[1]}</p>
       </div>
       <div className="grid gap-2.5">
         <div className={cn('flex flex-col rounded-2xl border p-3', chosen && COMPLETE_PAYMENT_PLANS.includes(chosen) ? 'border-blue-500/70' : 'border-blue-500/50 bg-card')} data-testid="qc-plan-complete-card">
@@ -439,8 +439,8 @@ export function QuickClosePanel({ leadId, active = true, framed = false }: { lea
               <ul className="mt-2 space-y-0.5 text-sm" data-testid="qc-terms" >{closeTermsLines(sellRoute, plan).map((l, i) => <li key={l} className={cn(i === 2 && 'font-semibold')}>{l}</li>)}</ul>
               <p className="mt-1.5 text-sm">{routeOwnershipLine(sellRoute)}</p>
               <div className="mt-2.5 rounded-xl bg-muted/30 p-2.5 text-sm ring-1 ring-inset ring-border/60" data-testid="qc-guarantee">
-                <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className={cn('h-4 w-4 shrink-0', EMPHASIS_TEXT)} />{QUICK_CLOSE_GUARANTEE_LINES[0]}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{guaranteeForPlan(plan, QUICK_CLOSE_GUARANTEE_LINES[1])}</p>
+                <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className={cn('h-4 w-4 shrink-0', EMPHASIS_TEXT)} />{quickCloseGuaranteeLines(plan)[0]}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{quickCloseGuaranteeLines(plan)[1]}</p>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">{QUICK_CLOSE_AGREEMENT_LINE} They do not choose a plan again: the link is already this one, and they pay {gbpWords(firstPaymentGbp(plan))} after signing.</p>
 

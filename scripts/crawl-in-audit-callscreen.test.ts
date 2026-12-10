@@ -132,7 +132,8 @@ console.log('── 4. The voice note is the call script, spoken ──');
   ok(two.lines.includes(ISSUES_FOUND_MANY_LINE) && /business name is written different ways/.test(two.text), 'the same website-issues line, then the issues in plain words');
   ok(voiceNoteFromCall(p('findings', [issue('vs_raw_link_markup', 'z')])).lines.includes(ISSUES_FOUND_ONE_LINE), 'one issue → "an issue"');
   const clean = voiceNoteFromCall(p('clean', []));
-  ok(!/website|site/i.test(clean.lines.slice(0, -1).join(' ')) && /look after the website yourself/.test(clean.text), 'no serious issue → nothing about the site (only the closing question)');
+  /* v8 (2026-12-10): the confidence line is now the website guarantee, so it names "site" by design; it is not a finding. */
+  ok(!/website|site/i.test(clean.lines.slice(0, -1).filter((l) => l !== CONFIDENCE_LINE).join(' ')) && clean.lines.includes(CONFIDENCE_LINE) && /look after the website yourself/.test(clean.text), 'no serious issue → nothing about the site (only the guarantee line and the closing question)');
   ok(!/report|audit|show you|link|£/i.test(two.text.replace(CONFIDENCE_LINE, '')) && two.lines.includes(CONFIDENCE_LINE) && (two.text.match(/guarantee/gi) ?? []).length === 1, 'no report offer, no link, no price; the guarantee only as the fact sheet confidence line (Paul, 2026-10-20)');
   ok(voiceNoteFromCall(p('findings', [issue('a', 'b')], 'follow_up')).note === VOICE_NOTE_IN_TOUCH_NOTE && !/messaged|in touch/i.test(voiceNoteFromCall(p('findings', [issue('a', 'b')], 'follow_up')).text), 'already in touch → a note for the person recording, never said');
   const ui = readFileSync(new URL('../src/components/VoiceNoteScriptButton.tsx', import.meta.url), 'utf8');
