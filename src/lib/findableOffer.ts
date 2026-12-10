@@ -588,5 +588,5 @@ export const REMEASURE_CLAIM_SENTENCE = "If that number has not gone up, email u
    to its REFUND_CLAIM_SENTENCE (check-cross-repo-sync.mjs, both repos). FINDABLE_GUARANTEE and REMEASURE_CLAIM_SENTENCE above
    stay unchanged: clients who signed v5 to v7.1 keep the guarantee they signed, and their results emails still say it.
    ⛔ Never "unhackable", "guaranteed secure", or any promise about AI visibility beside this. */
-export const FINDABLE_DELIVERY_GUARANTEE = "Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.";
+export const FINDABLE_DELIVERY_GUARANTEE = "Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.";
 export const DELIVERY_CLAIM_SENTENCE = "If it is not live by then, email us any time up to 7 days after it goes live and we'll refund everything you have paid us, and you can cancel.";

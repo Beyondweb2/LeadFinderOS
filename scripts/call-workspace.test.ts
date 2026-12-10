@@ -144,7 +144,7 @@ console.log('── 2. THE OFFER, BOTH ROUTES, FROM THE CONSTANTS ──');
 
 console.log('── 3. NO FALSE GUARANTEE ──');
 {
-  ok(GUARANTEE_HEADLINE === "Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny." && GUARANTEE_HEADLINE === NEW_SALE_GUARANTEE, 'the headline is the agreed line (Paul\'s exact words, v8 2026-12-10)');
+  ok(GUARANTEE_HEADLINE === "Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny." && GUARANTEE_HEADLINE === NEW_SALE_GUARANTEE, 'the headline is the agreed line (Paul\'s exact words, v8 2026-12-10)');
   const site = path.join(findableSiteDir(path.resolve(import.meta.dirname, '..')), 'src', 'components', 'Guarantee.astro');
   if (existsSync(site)) ok(readFileSync(site, 'utf8').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').includes(GUARANTEE_HEADLINE), '…word for word what findable.live says (Guarantee.astro)');
   else console.log('  · findable-site not beside this checkout — headline cross-check skipped');
@@ -155,7 +155,7 @@ console.log('── 3. NO FALSE GUARANTEE ──');
     ok(!/has not named a business without a website/.test(JSON.stringify(p)), 'the absolute "no website is never named" claim is gone (A-05)');
   }
   const g = buildCallClose('own_site').guarantee;
-  ok(/access to your domain/.test(g.spoken) && /live within 7 days/.test(g.spoken) && /no browser warnings/.test(g.spoken) && /get back everything you've paid/.test(g.spoken) && /not part of the guarantee/.test(g.spoken) && !/£\d+ back|can't be hacked|unhackable|guaranteed secure/i.test(g.spoken), 'the guarantee said plainly: live within 7 days of domain access, no browser warnings, everything they\'ve paid back; the AI measurement is said to be outside the guarantee (v8, no "£99 back")');
+  ok(/access to your domain/.test(g.spoken) && /live within 10 days/.test(g.spoken) && /no browser warnings/.test(g.spoken) && /get back everything you've paid/.test(g.spoken) && /not part of the guarantee/.test(g.spoken) && !/£\d+ back|can't be hacked|unhackable|guaranteed secure/i.test(g.spoken), 'the guarantee said plainly: live within 10 days of domain access, no browser warnings, everything they\'ve paid back; the AI measurement is said to be outside the guarantee (v8, no "£99 back")');
   ok(/Never promise a ranking, a recommendation, that AI will name them/.test(g.caution) && /hacked/.test(g.caution), 'and the rep is told what never to promise (rankings, AI naming them, a site that can never be hacked)');
   // 2026-10-06 (sales-team-today, Paul): the objection is now "Can you guarantee I'll show up?".
   const appear = buildColdCallPlaybook(base()).objections.find((o) => o.objection === "Can you guarantee I'll show up?")?.answer ?? '';

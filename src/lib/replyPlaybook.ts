@@ -90,7 +90,7 @@ export const PLAYBOOK: Record<PlaybookIntent, PlaybookEntry> = {
   how_much: { factual: true, allowPrice: true, confidence: true,
     line: `There are two plans: ${plansReplyLine()}. I'm confident enough in it that it's backed by a guarantee: ${GUARANTEE_LOWER} Quick call?` },
   catch: { factual: true, allowPrice: true, confidence: true,
-    line: `No catch. If your new site isn't live within 7 days of you giving us access to your domain, you get back everything you've paid. The one thing to know: if you pay by the month, all the payments in your plan are the minimum. Or you can pay ${gbp(PAY_IN_FULL_GBP)} once.` },
+    line: `No catch. If your new site isn't live within 10 days of you giving us access to your domain, you get back everything you've paid. The one thing to know: if you pay by the month, all the payments in your plan are the minimum. Or you can pay ${gbp(PAY_IN_FULL_GBP)} once.` },
   how_long: { factual: true, line: `The site build usually takes a few days. Then we re-check after ${REMEASURE_WEEKS_STANDARD} weeks to see the difference.` },
   who_are_you: { line: "I'm Paul, I run Findable. I help local businesses show up when people ask AI for a recommendation. Would a quick call be easier?" },
   /* ⛔ THE ONLY PAST-WORK WORDS (Paul, 2026-10-21): reviews, feedback and the one site we built. No numbers, no client names,

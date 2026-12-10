@@ -10,7 +10,7 @@
    🔴 ONE PLAN (agreement v5, Paul, 2026-10-16): FINDABLE BUILD, whatever website they have. Findable Optimise is
       WITHDRAWN and is never offered here (routeOffer still describes it, for a pre-v5 client's record only).
       The minimum term is said in PAYMENTS ("12 payments in total"), never as months.
-   ⛔ THE GUARANTEE IS THE WEBSITE GOING LIVE (agreement v8, Paul, 2026-12-10): live within 7 days of domain access with no
+   ⛔ THE GUARANTEE IS THE WEBSITE GOING LIVE (agreement v8, Paul, 2026-12-10): live within 10 days of domain access with no
       browser warnings, or everything paid back. Never a ranking, a citation, a recommendation, "AI will name you" or
       "it can't be hacked". GUARANTEE_HEADLINE is findable.live's own sentence (byte-locked); the spoken explanation
       says the same facts aloud. The rep-facing caution says what must never be promised.
@@ -116,8 +116,8 @@ export function buildCallClose(source: SiteSource | null | undefined): CallClose
     routeNote: note,
     guarantee: {
       headline: GUARANTEE_HEADLINE,
-      spoken: `Once you give us access to your domain, your new secure site is live within 7 days, with no browser warnings. If it isn't, you get back everything you've paid and you can cancel. We also measure how often AI names you before we start and again after ${REMEASURE_SPOKEN}, but that's included work, not part of the guarantee.`,
-      caution: 'Never promise a ranking, a recommendation, that AI will name them, or that the site can never be hacked. The promise is the site live within 7 days of domain access with no browser warnings, or their money back.',
+      spoken: `Once you give us access to your domain, your new secure site is live within 10 days, with no browser warnings. If it isn't, you get back everything you've paid and you can cancel. We also measure how often AI names you before we start and again after ${REMEASURE_SPOKEN}, but that's included work, not part of the guarantee.`,
+      caution: 'Never promise a ranking, a recommendation, that AI will name them, or that the site can never be hacked. The promise is the site live within 10 days of domain access with no browser warnings, or their money back.',
     },
     monthly: `The monthly is a new page every month, a monthly check of what AI says about you, adjustments as we go, and ${routes[0] === 'build' ? 'hosting and looking after the website' : 'keeping your site right'}.`,
     afterPayment: QUICK_CLOSE_AFTER_PAYMENT,

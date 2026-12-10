@@ -46,7 +46,7 @@ export const COMMERCIAL_TERMS_V6 = 'csa_v6_option_b';
  *  day the baseline audit is completed); the four-week results are due on day 28; the Refund Window is the
  *  V7_REFUND_WINDOW_DAYS after the Results Date; the first monthly is the day after it (normally day 36). See paymentStart. */
 export const COMMERCIAL_TERMS_V7 = 'csa_v7_two_plans';
-/** v8 (Paul, 2026-12-10): the website guarantee. The guarantee is the site going live within 7 days of domain access with no
+/** v8 (Paul, 2026-12-10): the website guarantee. The guarantee is the site going live within 10 days of domain access with no
  *  browser warnings; the first monthly is 30 days after the Go-Live Date (5.6). No AI visibility measurement decides money. */
 export const COMMERCIAL_TERMS_V8 = 'csa_v8_delivery';
 export type CommercialTerms = typeof COMMERCIAL_TERMS_V3 | typeof COMMERCIAL_TERMS_V4 | typeof COMMERCIAL_TERMS_V5 | typeof COMMERCIAL_TERMS_V6 | typeof COMMERCIAL_TERMS_V7 | typeof COMMERCIAL_TERMS_V8;
@@ -104,7 +104,7 @@ export const PAYMENT_START_DAY_V7 = RESULTS_DAY_V7 + REFUND_WINDOW_DAYS_V7 + 1;
 /** v8 5.6 — the first recurring payment is taken this many days after the Go-Live Date. */
 export const PAYMENT_START_DAYS_AFTER_GO_LIVE_V8 = 30;
 /** v8 5.3 — the website must be live by the end of this day after the Domain Access Date. */
-export const GO_LIVE_DEADLINE_DAYS_V8 = 7;
+export const GO_LIVE_DEADLINE_DAYS_V8 = 10;
 /** v8 5.4 — a claim may be made up to this many days after the Go-Live Date. */
 export const CLAIM_WINDOW_AFTER_GO_LIVE_DAYS_V8 = 7;
 /** v7: if the results have not gone out this many days before the provisional Payment Start Date, the date slides so a
