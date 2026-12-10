@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-10-website-guarantee-v8', date: '2026-12-10', title: 'New guarantee: the new secure site is live within 7 days of domain access, or no charge', audience: 'all',
+    body: "New sign-ups now sign agreement v8. The guarantee is: \"Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.\" The only refund is if the site is not live in time. Monthly payments start 30 days after the site goes live. AI visibility work is still included, but never promised.",
+    report: {
+      added: ['Agreement v8. Complete and Essential sign-ups sign it; the Stripe page shows the new guarantee.', 'What needs you shows "website not live yet" for a paid v8 client, because nothing monthly is scheduled until it is.'],
+      changed: ['The first monthly payment for a v8 client is set automatically to 30 days after the site first goes live.', 'Call scripts, Quick Close, the fact sheet, the voice note and the report offer line say the new guarantee.', 'The four-week results email no longer offers a v8 client a refund: the audit is for information.'],
+      removed: ['The AI visibility money-back guarantee for new sales.'],
+      effect: 'Never promise rankings, AI recommendations or that a site cannot be hacked. Clients who signed v7.1 or earlier keep exactly what they signed.'
+    } },
   { id: '2026-12-08-queue-stamp-regrow', date: '2026-12-08', title: 'WhatsApp queue no longer stalls after it runs empty and is refilled', audience: 'admin',
     body: 'When the queue sent its last lead, it set the next send for an almost empty day (up to 3 hours away). Leads queued after that waited for it, which showed as "Not moving since…". The queue now works out the next send from the leads waiting now, so newly queued leads go at the normal pace.',
     report: {

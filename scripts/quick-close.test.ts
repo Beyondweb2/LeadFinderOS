@@ -7,11 +7,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   cleanAnswers, mergeAnswers, buildConsentsFor, BUILD_CONSENT_DOMAIN_PENDING, missingQuestions, mayGenerateLink, onboardingColumnsFor, quickCloseGate, quickCloseHandoffLines, quickCloseMessage,
-  quickCloseState, LINK_REUSE_MS, QUICK_CLOSE_QUESTIONS, quickCloseScript, QUICK_CLOSE_AFTER_PAYMENT, QUICK_CLOSE_PROMISE, closeFlow,
+  quickCloseState, LINK_REUSE_MS, QUICK_CLOSE_QUESTIONS, quickCloseScript, QUICK_CLOSE_AFTER_PAYMENT, QUICK_CLOSE_PROMISE, QUICK_CLOSE_PROMISE_V5, closeFlow,
   offerFit, planQuickCloseSave, routeTermsLines, routePaymentsShort,
 } from "../src/lib/quickClose.ts";
 import { FINDABLE_GUARANTEE, FINDABLE_MONTHLY_GBP, FINDABLE_SETUP_PRICE_GBP } from "../src/lib/findableOffer.ts";
-import { V7_GUARANTEE } from "../src/lib/paymentPlans.ts";
+import { V7_GUARANTEE, V8_CLAIM_SENTENCE } from "../src/lib/paymentPlans.ts";
 
 let f = 0;
 const ok = (c: boolean, l: string) => { if (!c) f++; console.log(`${c ? "PASS" : "FAIL"} ${l}`); };
@@ -155,10 +155,11 @@ ok(msg.includes("https://checkout.stripe.com/c/pay/x") && msg.includes(`£${FIND
    sentences (the headline + the byte-locked FINDABLE_GUARANTEE), and nothing that promises an outcome
    the engines decide: no ranking, no recommendation, no citation, no "guaranteed". */
 ok(!/guaranteed|rank|top of|recommend|cited|citation|will name you|be named/i.test(QUICK_CLOSE_SCRIPT + msg + QUICK_CLOSE_AFTER_PAYMENT.join(" ")), "no promised ranking, recommendation or citation; no 'guaranteed'");
-ok([quickCloseScript("build", "six"), quickCloseScript("optimise"), msg].every((s) => s.includes(QUICK_CLOSE_PROMISE)), "the guarantee headline is said in the script and the message");
-/* 2026-10-30: the terms are the ones the client will SIGN: v7 for Complete and Essential, v5 only for no plan / the old plan. */
-const v7Msg = quickCloseMessage("ABC Plumbing", "https://x", "build", "complete");
-ok(quickCloseScript("build", "six").includes(V7_GUARANTEE) && v7Msg.includes(V7_GUARANTEE) && !/within 14 days/.test(quickCloseScript("build", "six") + v7Msg), "a v7 plan's script and message carry the v7 guarantee (7 days), never the v5 14 days");
+/* 2026-12-10: a plan client signs v8, so hears the website guarantee; no plan reads as the old plan (paymentPlanFromRow) and signs v5. */
+ok(quickCloseScript("build", "six").includes(QUICK_CLOSE_PROMISE) && quickCloseScript("optimise").includes(QUICK_CLOSE_PROMISE_V5) && msg.includes(QUICK_CLOSE_PROMISE_V5), "the guarantee headline the client will sign is said in the script and the message");
+/* 2026-12-10: the terms are the ones the client will SIGN: v8 for Complete and Essential, v5 only for no plan / the old plan. */
+const v8Msg = quickCloseMessage("ABC Plumbing", "https://x", "build", "complete");
+ok(quickCloseScript("build", "six").includes(QUICK_CLOSE_PROMISE) && quickCloseScript("build", "six").includes(V8_CLAIM_SENTENCE) && v8Msg.includes(QUICK_CLOSE_PROMISE) && v8Msg.includes(V8_CLAIM_SENTENCE) && !v8Msg.includes(V7_GUARANTEE) && !/within 14 days|has not gone up/.test(quickCloseScript("build", "six") + v8Msg), "a plan's script and message carry the v8 website guarantee, never the v7 or v5 AI-result refund");
 ok(quickCloseScript("optimise").includes(FINDABLE_GUARANTEE) && msg.includes(FINDABLE_GUARANTEE) && quickCloseMessage("A", "u", "build", "legacy_twelve").includes(FINDABLE_GUARANTEE), "no plan or the old plan keeps the v5 FINDABLE_GUARANTEE, exactly as written");
 
 console.log("\n── the handoff ──");

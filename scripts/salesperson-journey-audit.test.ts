@@ -48,7 +48,10 @@ console.log('1. archive a paid client: a mark, never a delete');
 
 console.log('2. the plan cannot change under a signature');
 {
-  const sig = [{ agreement_version: 'v7.1', payment_plan: 'complete' }];
+  /* v8 (2026-12-10): new sign-ups are on v8, so the lock reads v8 signatures. A v7.1 signature cannot take payment any more
+     (findable-checkout requires the plan's current version), so it no longer locks the plan. */
+  const sig = [{ agreement_version: 'v8', payment_plan: 'complete' }];
+  ok(signedPlanLock([{ agreement_version: 'v7.1', payment_plan: 'complete' }], 'complete_upfront') === null, 'P0. a v7.1 signature (no longer signable) does not lock a new v8 plan choice');
   ok(signedPlanLock([], 'complete_upfront') === null, 'P1. nothing signed: any plan may be picked');
   ok(signedPlanLock(sig, 'complete') === null, 'P2. back to the signed plan is always allowed');
   const refusal = signedPlanLock(sig, 'complete_upfront');

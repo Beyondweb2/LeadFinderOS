@@ -255,10 +255,13 @@ export interface ResultsCopyInput {
   refundWindowDays?: number | null;
   /** The send date as a person reads it, for the page ("24 November 2026"). Absent = the email's "the date of this email". */
   sentOnWords?: string | null;
+  /** v8 (2026-12-10): the client signed the WEBSITE guarantee (agreement v8 clause 5.3). The four-week audit is for information
+   *  only (5.10): the email never offers a refund, never says "if you don't claim", and dates the first monthly from go-live. */
+  deliveryGuarantee?: boolean;
 }
 
 /** What the email and the page both read about THIS client's terms, so the two cannot say different things. */
-export type ResultsTermsCopy = Pick<ResultsCopyInput, 'monthlyStartsOn' | 'totalPayments' | 'v3Terms' | 'continuingMode' | 'paymentPlan' | 'refundWindowDays' | 'sentOnWords'>;
+export type ResultsTermsCopy = Pick<ResultsCopyInput, 'monthlyStartsOn' | 'totalPayments' | 'v3Terms' | 'continuingMode' | 'paymentPlan' | 'refundWindowDays' | 'sentOnWords' | 'deliveryGuarantee'>;
 
 /* ⛔ THE CLAIM PARAGRAPH — ONE SENTENCE OF OURS IN FRONT OF ONE SENTENCE THAT IS LOCKED.
    Paul asked for "That means the guarantee applies. Email us within 14 days and we'll refund your
@@ -281,6 +284,8 @@ export function resultsClaimParagraph(paymentPlan?: string | null, refundWindowD
 }
 /** The verdict and the claim, for the email and the page alike (Paul, 2026-11-04). v6 and v7 carry the exact guarantee line; v5's claim is byte-locked and stays as it is. */
 function notUpParagraphs(i: ResultsCopyInput, v5Verdict: string): string[] {
+  /* ⛔ v8: NO REFUND OFFER. The guarantee is the website going live (5.3); this audit decides no refund or payment (5.10). */
+  if (i.deliveryGuarantee) return [v5Verdict, V8_AUDIT_FOR_INFORMATION];
   const claim = resultsClaimParagraph(i.paymentPlan, i.refundWindowDays ?? null, i.sentOnWords ?? null);
   return isV6Plan(i.paymentPlan)
     ? [`Your number has not gone up, so the guarantee applies: ${V6_GUARANTEE_HEADLINE}`, claim]
@@ -290,6 +295,8 @@ function notUpParagraphs(i: ResultsCopyInput, v5Verdict: string): string[] {
 function keepWords(paymentPlan: string | null | undefined): string {
   return isV6Plan(paymentPlan) && planProduct(paymentPlan) === 'essential' ? 'We keep the work live.' : 'We keep the work live and keep measuring.';
 }
+/** v8: what the not-gone-up result means for a client on the website guarantee. No claim, no refund, no change to payments. */
+export const V8_AUDIT_FOR_INFORMATION = 'This four-week audit is for your information. Your guarantee is about your website going live, so this result does not change anything you pay. We keep working on your visibility.';
 const isV6Plan = (p: unknown): p is PaymentPlan => isPaymentPlan(p) && p !== 'legacy_twelve';
 /** The window a client signed for: v7's 7 days when passed, otherwise 14 (v3 to v6). */
 const windowDays = (n: number | null | undefined): number => (n === V7_REFUND_WINDOW_DAYS ? V7_REFUND_WINDOW_DAYS : 14);
@@ -334,7 +341,7 @@ export const RESULTS_SIGN_OFF = 'Paul, Findable';
 function resultsPaymentParagraph(i: ResultsCopyInput): string | null {
   const text = paymentParagraphWords(i);
   /* 🔴 PAUL, 2026-11-04 (replaces his 2026-10-05 rule of naming no payment here): a client who does not claim is still charged, so the not-gone-up version says when. */
-  return text && !i.wentUp ? text.replace(/^Your first/, "If you don't claim, your first") : text;
+  return text && !i.wentUp && !i.deliveryGuarantee ? text.replace(/^Your first/, "If you don't claim, your first") : text;
 }
 function paymentParagraphWords(i: ResultsCopyInput): string | null {
   /* ⛔ THIS EMAIL IS THE EARLY BILLING NOTICE. Stripe's own trial-ending event fires three days out
@@ -345,6 +352,11 @@ function paymentParagraphWords(i: ResultsCopyInput): string | null {
      the sign-up £99 is payment 1, this is payment 2, and nothing follows the last. */
   /* 🔴 PER ROUTE (2026-09-29): the count is the client's own contract (Build 12, Optimise 6). */
   if (!i.monthlyStartsOn) return null;
+  if (i.deliveryGuarantee && isV6Plan(i.paymentPlan)) {
+    /* v8: the first monthly is 30 days after go-live (5.6), never tied to a refund window. */
+    const s = PAYMENT_PLAN_SPEC[i.paymentPlan];
+    return s.monthlyGbp > 0 ? `Your first monthly payment of ${gbpWords(s.monthlyGbp)} is on ${i.monthlyStartsOn}, 30 days after your new website went live. It is payment 2 of ${s.totalPayments}, counting the ${gbpWords(s.firstGbp)} you paid at sign-up. ${planAfterWords(i.paymentPlan)}` : null;
+  }
   if (isV6Plan(i.paymentPlan)) {
     /* v6 (2026-10-29): the plan's own monthly and count; pay in full has no monthly (no subscription, so no date). */
     const s = PAYMENT_PLAN_SPEC[i.paymentPlan];

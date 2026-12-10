@@ -18,7 +18,7 @@
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 
 import { FINDABLE_DELIVERY_GUARANTEE, REPORT_PUBLIC_ORIGIN } from './findableOffer.ts';
-import { isPaymentPlan, isV7Family, planAgreementWords, planAgreementWordsV7, type PaymentPlan } from './paymentPlans.ts';
+import { isPaymentPlan, isTwoPlanAgreement, planAgreementWords, planAgreementWordsV7, type PaymentPlan } from './paymentPlans.ts';
 
 /* v5 (2026-10-16): what NEW sign-ups sign. A client who signed v4 or v3 stays on it. */
 export const CLIENT_AGREEMENT_VERSION = 'v5';
@@ -933,8 +933,8 @@ const V7_1: AgreementVersion = {
    work stays in the service but is never promised (5.9, 5.10, 6.2). Prices, plans, scope, ownership and hosting are v7.1 word for
    word. Written by Claude on Paul's instruction, for his solicitor (docs/agreement-v8.md, rendered from THIS block by
    scripts/render-agreement-v8-doc.ts). Do not edit a word once a client has signed it: a change is a new version.
-   ⚠️ NOT SIGNABLE YET: agreementVersionForPlan still returns v7.1. v8 must not be signed until billing starts the first monthly
-   payment from site_first_live_at + 30 days (5.6) instead of from the four-week results. */
+   SIGNABLE from 2026-12-10 (agreementVersionForPlan → v8; Paul approved the wording). Commercial terms csa_v8_delivery: the first
+   monthly is set by the daily cron to site_first_live_at + 30 days (clientTimeline.paymentStartV8), never from the results. */
 /** The delivery guarantee, Paul's exact words. Byte-locked to findable-site's GUARANTEE (check-cross-repo-sync.mjs). */
 export const V8_GUARANTEE_HEADLINE = FINDABLE_DELIVERY_GUARANTEE;
 /** v8's changed clauses, by v7.1 number. ⚠️ DECLARED BEFORE V8, WHICH READS IT AT MODULE LOAD. */
@@ -999,11 +999,11 @@ export const V8_CHANGED_CLAUSES: readonly string[] = Object.keys(V8_CLAUSES);
 
 const VERSIONS: Record<string, AgreementVersion> = { v1: V1, v3: V3, v4: V4, v5: V5, v6: V6, v7: V7, 'v7.1': V7_1, v8: V8 };
 
-/** The versions a NEW sign-up may be made on: v5 for the old £99 × 12 plan (staff only), v7.1 for Complete and Essential.
- *  v6 and v7 are ARCHIVED: their signed records stay valid, and they render, but nobody signs them again. */
-export const SIGNABLE_VERSIONS: readonly string[] = ['v5', 'v7.1'];
-/** The current public agreement (what a client reads before choosing): v7.1. */
-export const PUBLIC_AGREEMENT_VERSION = 'v7.1';
+/** The versions a NEW sign-up may be made on: v5 for the old £99 × 12 plan (staff only), v8 for Complete and Essential (2026-12-10).
+ *  v6, v7 and v7.1 are ARCHIVED: their signed records stay valid, and they render, but nobody signs them again. */
+export const SIGNABLE_VERSIONS: readonly string[] = ['v5', 'v8'];
+/** The current public agreement (what a client reads before choosing): v8. */
+export const PUBLIC_AGREEMENT_VERSION = 'v8';
 /** The v6 clause numbers that differ from v5 (for the solicitor review and its test). */
 export const V6_CHANGED_CLAUSES: readonly string[] = Object.keys(V6_CLAUSES);
 /** The v6 clause numbers v7 replaces (2.7 also adds 2.8 to 2.11). */
@@ -1036,7 +1036,7 @@ export function asksCurrentProvider(version: string = CLIENT_AGREEMENT_VERSION):
 /** Shown verbatim beside the agree button (Paul, 2026-10-02). */
 export function agreeConsentSentence(businessName: string, version: string = CLIENT_AGREEMENT_VERSION): string {
   /* v4 clause 1.2: the acceptance IS ticking this exact sentence (with the separate authority confirmation, 1.4). */
-  if (version === 'v4' || version === 'v5' || version === 'v6' || isV7Family(version)) return 'I have read and agree to the Client Service Agreement';
+  if (version === 'v4' || version === 'v5' || version === 'v6' || isTwoPlanAgreement(version)) return 'I have read and agree to the Client Service Agreement';
   return `By ticking this box and clicking 'I agree and sign', I confirm that I have read the Findable Client Service Agreement, that I agree to it on behalf of ${businessName}, that I am authorised to do so, and that I intend this to be my electronic signature.`;
 }
 
@@ -1093,7 +1093,7 @@ export function clientDetailRows(fill: AgreementFill, v: AgreementVersion = agre
     [L.website, orNot(fill.websiteDomain)],
     ...(L.currentProvider ? [[L.currentProvider, clean(fill.currentProvider) || NO_CURRENT_PROVIDER] as [string, string]] : []),
     ...(L.freeToLeave ? [[L.freeToLeave, fill.freeToLeave === true ? 'Yes' : fill.freeToLeave === false ? 'No' : NOT_PROVIDED] as [string, string]] : []),
-    ...(L.paymentPlan ? [[L.paymentPlan, isPaymentPlan(fill.paymentPlan) ? (isV7Family(v.version) ? planAgreementWordsV7(fill.paymentPlan) : planAgreementWords(fill.paymentPlan)) : NOT_PROVIDED] as [string, string]] : []),
+    ...(L.paymentPlan ? [[L.paymentPlan, isPaymentPlan(fill.paymentPlan) ? (isTwoPlanAgreement(v.version) ? planAgreementWordsV7(fill.paymentPlan) : planAgreementWords(fill.paymentPlan)) : NOT_PROVIDED] as [string, string]] : []),
   ];
 }
 

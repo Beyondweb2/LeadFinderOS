@@ -174,7 +174,7 @@ console.log('── 3. 6/6: bulk result → call screen (WS-5) → status untouc
      starts with the reason for ringing. On 6/6 it says, from the stored result, that AI DID mention them. */
   ok(/^Hi mate, I was looking for a plumber in Halifax, so I asked ChatGPT and Gemini and they did mention you, which is good\.$/.test(pb.opening[0] ?? '') && !/is that|from Findable/i.test(script),
     `the opening on 6/6: the search, both engines, "they did mention you" — no identity check, no "from Findable" ("${pb.opening[0] ?? ''}")`);
-  ok(pb.close.guarantee.headline === 'We improve AI visibility or you get your money back.' && GUARANTEE_HEADLINE === QUICK_CLOSE_PROMISE, 'the close carries the one guarantee line (shared with Quick Close)');
+  ok(pb.close.guarantee.headline === "Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny." && GUARANTEE_HEADLINE === QUICK_CLOSE_PROMISE, 'the close carries the one guarantee line (shared with Quick Close)');
   // The single check: the queue holds no status rule and no edge code writes not_interested.
   const queue = stripComments(read('supabase/functions/process-ai-audit-queue/index.ts'));
   const NI_WRITE = /status["']?\s*:\s*["']not_interested["']|_status\s*:\s*["']not_interested["']|lead_set_stage|hook-not-interested/;

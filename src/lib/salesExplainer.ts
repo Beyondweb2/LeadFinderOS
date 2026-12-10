@@ -102,11 +102,13 @@ export const AI_FRIENDLY_SITE: readonly string[] = [
 export const WEBSITE_MATTERS = 'AI still has to get its information from somewhere. Your website is one of the clearest places to explain exactly what you do, where you work and why the business is credible.';
 
 /* ── VOICE NOTE: the optional "how does it actually work?" follow-up (~20–30 seconds spoken) ──── */
+/* v8 (2026-12-10): the guarantee is the website going live, said on its own; the before-and-after is included work, never the
+   condition of the guarantee. */
 export const FOLLOW_UP_VOICE_NOTE = [
-  'Hi, it\'s {rep} from Findable — you asked how it actually works, so here\'s the short version.',
-  `We ask ChatGPT and Gemini ${BASELINE_QUESTIONS} questions your customers really ask, three times each, and count how often they name you.`,
-  'Then we build you a new website, set up so AI understands what you do and where.',
-  `After ${REMEASURE_WEEKS_WORD.toLowerCase()} weeks we ask the same questions again and compare. ${QUICK_CLOSE_PROMISE}`,
+  'Hi, it\'s {rep} from Findable. You asked how it works, so here\'s the short version.',
+  'We build you a new secure website, set up so AI understands what you do and where.',
+  QUICK_CLOSE_PROMISE,
+  `We also ask ChatGPT and Gemini ${BASELINE_QUESTIONS} questions your customers ask, before and after, so you can see the change.`,
 ].join(' ');
 /** Spoken length at ~150 words a minute, in seconds (the coaching shows it). */
 export const spokenSeconds = (text: string) => Math.round((text.trim().split(/\s+/).length / 150) * 60);

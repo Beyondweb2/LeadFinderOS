@@ -190,7 +190,7 @@ console.log('7. the confidence line: only where Paul said');
   const has = (p: { points: string[]; confidence?: boolean }) => p.confidence === true && p.points.join(' ').includes(CONFIDENCE_LINE);
   ok(CONFIDENCE_LINE.toLowerCase().includes(GUARANTEE_LINE.toLowerCase()) && !/100|if i fail/i.test(CONFIDENCE_LINE), 'the line quotes the sheet\'s guarantee verbatim; never "100%" or "if I fail"');
   const priceLine = pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'how much is it?' }]);
-  ok(priceLine.confidence === true && (priceLine.guide ?? '').includes("backed by a guarantee: we improve ai visibility or you get your money back."), 'a price question → the confidence line inside the price line');
+  ok(priceLine.confidence === true && (priceLine.guide ?? '').includes("backed by a guarantee: your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny."), 'a price question → the confidence line inside the price line');
   ok(has(pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'does it actually work?' }])), '"does it work" → the confidence line');
   ok(pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: "what's the catch" }]).intent === 'catch', '"what\'s the catch" → the catch line (the £99 back)');
   ok(has(pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'is there a guarantee' }])), 'the guarantee → the confidence line (said once)');
@@ -199,7 +199,8 @@ console.log('7. the confidence line: only where Paul said');
   for (const x of ['Yes', 'yeah go on', 'ok', 'hmm', 'Dom here']) ok(!pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: x }]).points.join(' ').includes(CONFIDENCE_LINE), `never the money-back line unasked ("${x}")`);
   ok(!pm([opener, { from: 'them', text: 'Yes it is' }]).confidence, 'never in the first pitch');
   const g = pm([opener, { from: 'them', text: 'Yes' }, hook, { from: 'them', text: 'is there a guarantee' }]).points.join(' ');
-  ok(g.includes("If we haven't improved your AI visibility at the 4-week re-check, you get back everything you've paid us.") && !/hasn't gone up/.test(g), 'the guarantee reply (v6 5.4): "If we haven\'t improved your AI visibility at the 4-week re-check, you get back everything you\'ve paid us."');
+  /* v8 (2026-12-10): the guarantee reply is the WEBSITE guarantee, never an AI visibility promise. */
+  ok(g.includes("If it isn't live by then, you get back everything you've paid us and you can cancel.") && !/improved your AI visibility|hasn't gone up/.test(g), 'the guarantee reply (v8 5.4): "If it isn\'t live by then, you get back everything you\'ve paid us and you can cancel." and no AI visibility promise');
 }
 console.log('8. the bot answer: Paul\'s one line, never a denial (the playbook, 2026-10-20)');
 {

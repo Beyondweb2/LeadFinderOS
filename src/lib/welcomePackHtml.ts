@@ -1,7 +1,7 @@
 /* ⛔ EXPLICIT .ts ON EVERY RELATIVE IMPORT. This module is now reached from an EDGE FUNCTION
    (render-welcome-pack, via _shared/welcome-pack-render.ts), and Deno cannot resolve an
    extensionless specifier — CLAUDE.md §3. scripts/check-import-graph.mjs fences it. */
-import { COMPLETE_UPFRONT_MONTHS, FULL_PAY_HOSTING_INCLUDED_MONTHS, GUARANTEE_HEADLINE, MONTHLY_START_V7_WORDS, PAYMENT_PLAN_SPEC, V6_GUARANTEE_HEADLINE, V7_WINDOW_START_LINE, completeUpfrontSavingGbp, gbpWords, isCompletePlan, isPaymentPlan, isV7Family, planAfterWords,
+import { COMPLETE_UPFRONT_MONTHS, FULL_PAY_HOSTING_INCLUDED_MONTHS, GUARANTEE_HEADLINE, MONTHLY_START_V7_WORDS, MONTHLY_START_V8_WORDS, PAYMENT_PLAN_SPEC, V6_GUARANTEE_HEADLINE, V7_WINDOW_START_LINE, V8_GUARANTEE, completeUpfrontSavingGbp, gbpWords, isCompletePlan, isPaymentPlan, isV7Family, planAfterWords,
   planAgreementWords, planAgreementWordsV7, planTotalGbp, type PaymentPlan } from './paymentPlans.ts';
 import { renderReportHtml, esc, type AiAuditReportData } from './aiAuditReportHtml.ts';
 import { FINDABLE_CONTACT_EMAIL, FINDABLE_CONTACT_WHATSAPP, FINDABLE_GUARANTEE, FINDABLE_MONTHLY_GBP,
@@ -559,6 +559,8 @@ export const AGREEMENT_KEY_POINTS: Record<'build' | 'optimise' | 'unknown', read
 export function agreementKeyPointsFor(a: { route?: 'build' | 'optimise' | null; version?: string | null; paymentPlan?: string | null }): readonly string[] {
   /* v6 (2026-10-29): the key points of the client's own payment plan (agreement v6 3.1, 4.3, 5.4, 8.6, 9.2).
      v7 (2026-10-30): a v7 signer (and every Complete client: Complete only exists on v7) gets v7's own key points. */
+  /* v8 (2026-12-10): the website guarantee's own key points, verbatim from the signed v8 text. */
+  if (isV6Plan(a.paymentPlan) && a.version === 'v8') return v8KeyPoints(a.paymentPlan);
   if (isV6Plan(a.paymentPlan)) return signedV7(a.version, a.paymentPlan) ? v7KeyPoints(a.paymentPlan, a.version) : v6KeyPoints(a.paymentPlan);
   const base = AGREEMENT_KEY_POINTS[a.route ?? 'unknown'];
   return (a.version === 'v4' || a.version === 'v5') && a.route ? [...base, endOfTermKeyPoint(a.route)] : base;
@@ -587,7 +589,24 @@ function v6KeyPoints(p: PaymentPlan): readonly string[] {
 
 /* ── v7 (2026-10-30): TWO PLANS. Same rule as v6: the key points are the signed v7 agreement's own, never retyped. ── */
 /** Is this client on v7? The signed version says so; a Complete client is v7 by definition (Complete has no other version). */
-export const signedV7 = (version: string | null | undefined, p: unknown): boolean => isV7Family(version) || isCompletePlan(p);
+export const signedV7 = (version: string | null | undefined, p: unknown): boolean => version !== 'v8' && (isV7Family(version) || isCompletePlan(p));
+
+/* ── v8 (2026-12-10): THE WEBSITE GUARANTEE. Same rule: the key points are the signed v8 agreement's own, never retyped. ── */
+export function v8AgreementKeyPoints(): readonly string[] {
+  const points = agreementVersion('v8').keyPoints?.points ?? [];
+  if (!points.length) throw new Error('welcomePack: agreement v8 has no key points');
+  return points;
+}
+/** The v8 guarantee exactly as the agreement's key point says it (it starts with Paul's exact words). */
+export function v8GuaranteeWords(): string {
+  const g = v8AgreementKeyPoints().find((p) => p.startsWith(V8_GUARANTEE));
+  if (!g) throw new Error('welcomePack: agreement v8 has no guarantee key point');
+  return g;
+}
+function v8KeyPoints(p: PaymentPlan): readonly string[] {
+  const points = v8AgreementKeyPoints().filter((x) => isCompletePlan(p) || !x.startsWith('Findable Complete also includes'));
+  return [`Your plan: ${planAgreementWordsV7(p)}.`, ...points];
+}
 export function v7AgreementKeyPoints(version: 'v7' | 'v7.1' = 'v7'): readonly string[] {
   const points = agreementVersion(version).keyPoints?.points ?? [];
   if (!points.length) throw new Error('welcomePack: agreement v7 has no key points');
@@ -624,6 +643,7 @@ function v6PaymentsLine(p: PaymentPlan, version: string | null = null): string {
   const s = PAYMENT_PLAN_SPEC[p];
   if (p === 'full') return `You paid ${gbpWords(s.firstGbp)} in full, one payment. Nothing more is owed for your plan. ${planAfterWords(p)}`;
   if (p === 'complete_upfront') return `You paid ${gbpWords(s.firstGbp)} up front, one payment, for ${COMPLETE_UPFRONT_MONTHS} months, saving ${gbpWords(completeUpfrontSavingGbp())} against paying monthly. Nothing more is owed for your plan. ${planAfterWords(p)}`;
+  if (version === 'v8') return `Your ${gbpWords(s.firstGbp)} is your first payment. ${gbpWords(s.monthlyGbp)} a month begins ${MONTHLY_START_V8_WORDS}, ${s.totalPayments} payments in total counting your first (${gbpWords(planTotalGbp(p))} in all). We will email you before it starts. ${planAfterWords(p)}`;
   return `Your ${gbpWords(s.firstGbp)} covers the measurement, the first round of work and the re-measure. ${gbpWords(s.monthlyGbp)} a month begins ${signedV7(version, p) ? MONTHLY_START_V7_WORDS : MONTHLY_START_V3_WORDS}, ${s.totalPayments} payments in total counting your first (${gbpWords(planTotalGbp(p))} in all). We will email you before it starts. ${planAfterWords(p)}`;
 }
 
@@ -769,7 +789,7 @@ function planPage1(name: string, totalPayments: number | null | undefined, amoun
         ${/* ⛔ ESCAPED ONCE, HERE. It used to go through lead(), which escapes its second argument
               again, so the apostrophe in "we'll" reached the PDF as the six characters &#39; . */''}
         ${current
-          ? `<p><b>Your guarantee.</b> ${esc(v6 ? (signedV7(agreementVer, v6) ? v7GuaranteeWords() + ' ' + V7_WINDOW_START_LINE : v6GuaranteeWords()) : FINDABLE_GUARANTEE)}</p>`
+          ? `<p><b>Your guarantee.</b> ${esc(v6 ? (agreementVer === 'v8' ? v8GuaranteeWords() : signedV7(agreementVer, v6) ? v7GuaranteeWords() + ' ' + V7_WINDOW_START_LINE : v6GuaranteeWords()) : FINDABLE_GUARANTEE)}</p>`
           : lead('Your guarantee.', 'Your money-back guarantee applies on the terms you signed up to.')}
         ${/* ⚠️ lead() ESCAPES ITS SECOND ARGUMENT, so this string uses real characters and never
               HTML entities — "&pound;" here would print those six letters to a paying client. */''}

@@ -73,7 +73,7 @@ import {
 } from './findableOffer.ts';
 import { afterTermClientWords, afterTermRepLine } from './planTerms.ts';
 import { agencyContractOutcome } from './agencyContractRule.ts';
-import { CLIENT_PAYMENT_PLANS, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, PLAN_PRODUCT_NAME, guaranteeForPlan, isPaymentPlan, planFullName, planProduct, planShortLine, planTermsLines, type PaymentPlan } from './paymentPlans.ts';
+import { CLIENT_PAYMENT_PLANS, NEW_SALE_GUARANTEE, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, PLAN_PRODUCT_NAME, V8_CLAIM_SENTENCE, isPaymentPlan, planFullName, planProduct, planShortLine, planTermsLines, type PaymentPlan } from './paymentPlans.ts';
 
 export type QcDecisionMaker = 'yes' | 'no';
 /** 'agency' (v2): an agency / provider controls it — a handoff, not a refusal. */
@@ -398,8 +398,16 @@ export function routeOwnershipLine(route: ServiceRoute): string {
 /** The guarantee, as Paul says it (findable.live's headline), followed by the exact terms it is judged on
  *  (FINDABLE_GUARANTEE, byte-locked — never paraphrased). ⛔ No ranking, recommendation or citation is
  *  promised, and no hedge sits beside it (CLAUDE.md §1). */
-export const QUICK_CLOSE_PROMISE = 'We improve AI visibility or you get your money back.';
-export const QUICK_CLOSE_GUARANTEE_LINES: readonly string[] = [QUICK_CLOSE_PROMISE, FINDABLE_GUARANTEE];
+/* 🔴 v8 (Paul, 2026-12-10): every Complete or Essential sale signs the WEBSITE guarantee. The headline is the byte-locked
+   sentence (NEW_SALE_GUARANTEE = findable.live GUARANTEE) and the terms line is its claim sentence. The old AI visibility
+   headline is kept ONLY for the staff-only legacy_twelve plan, which still signs v5. */
+export const QUICK_CLOSE_PROMISE = NEW_SALE_GUARANTEE;
+export const QUICK_CLOSE_PROMISE_V5 = 'We improve AI visibility or you get your money back.';
+export const QUICK_CLOSE_GUARANTEE_LINES: readonly string[] = [QUICK_CLOSE_PROMISE, V8_CLAIM_SENTENCE];
+/** The guarantee headline and its terms for a plan: v5's for the old staff plan (and no plan, which signs v5), v8's for everything a client can choose. */
+export function quickCloseGuaranteeLines(plan?: PaymentPlan | null): readonly [string, string] {
+  return !plan || plan === 'legacy_twelve' ? [QUICK_CLOSE_PROMISE_V5, FINDABLE_GUARANTEE] : [QUICK_CLOSE_PROMISE, V8_CLAIM_SENTENCE];
+}
 
 /** M-011 → v3 (2026-10-05): the client signs the agreement on the sign-up link before payment can open
  *  (findable-checkout refuses a Stripe session without that signature — src/lib/signupGate.ts). */
@@ -964,9 +972,9 @@ export function adoptLink(
 /* 2026-10-29: a chosen payment plan (not the v5 plan) speaks its own terms (paymentPlans.ts), in the client's words. */
 const priceSentence = (route: ServiceRoute, plan?: PaymentPlan | null) => plan && plan !== 'legacy_twelve' ? planTermsLines(plan).map((l) => (l.endsWith('.') ? l : `${l}.`)).join(' ') :
   `£${FINDABLE_SETUP_PRICE_GBP} today, then £${FINDABLE_MONTHLY_GBP} a month starting ${MONTHLY_START_V3_WORDS} — ${totalPaymentsFor(route)} payments in total, today's included (the minimum term). ${afterTermClientWords(route)}`;
-/** The guarantee terms the client will sign (2026-10-30): v7's for Complete and Essential (7 days, everything paid back),
- *  the v5 FINDABLE_GUARANTEE only for the old plan or no plan. The dialog already showed this; the message did not. */
-const closeGuarantee = (plan?: PaymentPlan | null) => (plan ? guaranteeForPlan(plan, FINDABLE_GUARANTEE) : FINDABLE_GUARANTEE);
+/** The guarantee the client will sign, headline then terms (v8 2026-12-10: the website guarantee for Complete and Essential;
+ *  v5's only for the old staff plan). The dialog shows the same two lines. */
+const closeGuarantee = (plan?: PaymentPlan | null) => quickCloseGuaranteeLines(plan).join(' ');
 /** What happens on the link, in the client's words. */
 export const SIGNUP_LINK_SENTENCE = "On the link you'll check your details, read and sign the Client Service Agreement, and then pay securely.";
 /** The ownership sentence in the CLIENT's words ("you"). Same facts as routeOwnershipLine. */
@@ -988,7 +996,7 @@ export function quickCloseScript(route: ServiceRoute | null | undefined, plan?: 
   if (!route) return '';
   if (route === 'build' && !plan) return '';
   return `I'll send you your sign-up link now. It's ${closeSaleName(route, plan)}: ${ownershipToClient(route)} ` +
-    `It's ${priceSentence(route, plan)} ${QUICK_CLOSE_PROMISE} ${closeGuarantee(plan)} ` +
+    `It's ${priceSentence(route, plan)} ${closeGuarantee(plan)} ` +
     `${SIGNUP_LINK_SENTENCE} ${AFTER_PAYMENT_SENTENCE} You don't need to sort any of that out today.`;
 }
 
@@ -1006,7 +1014,7 @@ export function quickCloseMessage(greetName: string | null | undefined, url: str
     '',
     `What you're signing up to: ${priceSentence(route, plan)} ${ownershipToClient(route)}`,
     '',
-    `${QUICK_CLOSE_PROMISE} ${closeGuarantee(plan)}`,
+    closeGuarantee(plan),
     '',
     `${SIGNUP_LINK_SENTENCE} ${AFTER_PAYMENT_SENTENCE}`,
     '',

@@ -236,7 +236,11 @@ const words = [...resultsEmailParagraphs(copyIn), ...resultsDocumentMeaning(copy
 ok(!/we built|are what the engines|because of|thanks to/i.test(words), 'the results copy no longer claims Findable CAUSED the rise (C-28)');
 ok(!/guarantee(d)? (that )?(AI|ChatGPT|Gemini) will|rank(ing)?s? (you )?(first|top)/i.test(words), 'no guaranteed recommendation / ranking language');
 const html = read('src/lib/aiAuditReportHtml.ts');
-ok(/Your guarantee is judged on a full \$\{BASELINE_QUESTIONS\}-question measurement we run after you join, not on this quick check\. \$\{esc\(V7_CLAIM_SENTENCE\)\}/.test(html), 'the hook report says the guarantee is judged on the full measurement, then the v7 claim sentence (C-06; v7 2026-10-30)');
+/* v8 (2026-12-10): the report's promise is the WEBSITE guarantee, built from the byte-locked constants, and it says plainly
+   that no AI result is promised, so this quick check can never read as what a refund is judged on (C-06). */
+ok(/const REPORT_PROMISE_TEXT = 'Our guarantee is about your new website\. ' \+ NEW_SALE_GUARANTEE \+ ' ' \+ V8_CLAIM_SENTENCE \+ ' AI visibility work is included, but we never promise that AI will name you\.';/.test(html)
+  && /<p class="cta-promise">\$\{esc\(REPORT_PROMISE_TEXT\)\}<\/p>/.test(html) && !/V7_CLAIM_SENTENCE/.test(html),
+  'the hook report states the v8 website guarantee from the locked constants, and that no AI result is promised (C-06; v8 2026-12-10)');
 ok(/d\.hidePitch \|\| d\.paidSummary \|\| quickIncomplete/.test(html), 'a paying client\'s own report carries no "Request a call" pitch (C-34)');
 
 if (failures) { console.log(`\n${failures} FAILURE(S)`); process.exit(1); }

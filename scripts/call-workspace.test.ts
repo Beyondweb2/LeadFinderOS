@@ -27,7 +27,7 @@ import { findableSiteDir } from './findable-site-dir.mjs';
 import { buildColdCallPlaybook, spokenDay, WHO_ASKED_RE, type PlaybookInput, type PlaybookMessage } from '../src/lib/coldCallPlaybook.ts';
 import { buildCallClose, GUARANTEE_HEADLINE, routeOffer, routesFor } from '../src/lib/callClose.ts';
 import { FINDABLE_CONTINUING_GBP, FINDABLE_MONTHLY_GBP, FINDABLE_SETUP_PRICE_GBP, FINDABLE_BUILD_TOTAL_PAYMENTS, FINDABLE_OPTIMISE_TOTAL_PAYMENTS, MONTHLY_START_V3_WORDS } from '../src/lib/findableOffer.ts';
-import { CLIENT_PAYMENT_PLANS, FULL_PAY_HOSTING_INCLUDED_MONTHS, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, PAY_IN_FULL_GBP, REDUCED_MONTHLY_GBP, gbpWords, planShortLine, planTotalGbp } from '../src/lib/paymentPlans.ts';
+import { CLIENT_PAYMENT_PLANS, FULL_PAY_HOSTING_INCLUDED_MONTHS, NEW_SALE_GUARANTEE, PAYMENT_PLAN_NAME, PAYMENT_PLAN_SPEC, PAY_IN_FULL_GBP, REDUCED_MONTHLY_GBP, gbpWords, planShortLine, planTotalGbp } from '../src/lib/paymentPlans.ts';
 import { QUICK_CLOSE_AFTER_PAYMENT } from '../src/lib/quickClose.ts';
 import { foldSalesWorkspace, isActiveWork } from '../src/lib/salesWorkspace.ts';
 import { isStaleSave, snapshotOf, toSnapshotArg } from '../src/lib/nextActionStale.ts';
@@ -114,7 +114,7 @@ console.log('── 2. THE OFFER, BOTH ROUTES, FROM THE CONSTANTS ──');
     'Build spoken: names all three ways to pay — the 12-month count said in PAYMENTS, today\'s included, with its total');
   ok(/6 payments in total, the £99 today included: that's the minimum term/.test(o.spoken.join(' ')) && !/-month minimum|cancel (at )?any ?time|no commitment/i.test(bs + o.spoken.join(' ')), 'Optimise (history) still names its minimum term in payments; neither says "-month minimum" or cancel any time');
   /* 2026-10-05 (v3 clause 5.6): never "six weeks after today" — the day after the refund window. */
-  ok(/start the day after your refund window closes, 7 days after we send your four-week audit results \(normally 36 days after your baseline audit\)/.test(bs) && !/six weeks after today/.test(bs), 'the first monthly payment is the day after the 7-day refund window, which runs from the date we send the four-week results (v7, 2026-10-30), never "six weeks after today"');
+  ok(/start 30 days after your new website goes live/.test(bs) && !/six weeks after today|refund window|four-week audit results/.test(bs), 'the first monthly payment is 30 days after the new website goes live (v8 5.6, 2026-12-10), never "six weeks after today" and never tied to a results refund window');
   /* 2026-10-29: the site is theirs once the final payment clears; hosting included while paying, then £29.99 optional. */
   ok(/website is theirs once the final payment clears/.test(bs) && bs.includes(`${FULL_PAY_HOSTING_INCLUDED_MONTHS} months on pay in full`)
     && bs.includes(`then optional at ${gbpWords(FINDABLE_CONTINUING_GBP)} a month`) && (bs.match(/£29\.99/g) ?? []).length === 1,
@@ -144,7 +144,7 @@ console.log('── 2. THE OFFER, BOTH ROUTES, FROM THE CONSTANTS ──');
 
 console.log('── 3. NO FALSE GUARANTEE ──');
 {
-  ok(GUARANTEE_HEADLINE === 'We improve AI visibility or you get your money back.', 'the headline is the agreed line');
+  ok(GUARANTEE_HEADLINE === "Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny." && GUARANTEE_HEADLINE === NEW_SALE_GUARANTEE, 'the headline is the agreed line (Paul\'s exact words, v8 2026-12-10)');
   const site = path.join(findableSiteDir(path.resolve(import.meta.dirname, '..')), 'src', 'components', 'Guarantee.astro');
   if (existsSync(site)) ok(readFileSync(site, 'utf8').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').includes(GUARANTEE_HEADLINE), '…word for word what findable.live says (Guarantee.astro)');
   else console.log('  · findable-site not beside this checkout — headline cross-check skipped');
@@ -155,8 +155,8 @@ console.log('── 3. NO FALSE GUARANTEE ──');
     ok(!/has not named a business without a website/.test(JSON.stringify(p)), 'the absolute "no website is never named" claim is gone (A-05)');
   }
   const g = buildCallClose('own_site').guarantee;
-  ok(/before we start/.test(g.spoken) && /four weeks/.test(g.spoken) && /7 days of the date we send your four-week audit results/.test(g.spoken) && /get back everything you've paid\.$/.test(g.spoken) && !/£\d+ back/.test(g.spoken), 'the guarantee said plainly: measured before, re-checked at four weeks, 7 days to claim, everything they\'ve paid back (v7, no "£99 back")');
-  ok(/Never promise a ranking, a recommendation or that AI will name them/.test(g.caution), 'and the rep is told what never to promise');
+  ok(/access to your domain/.test(g.spoken) && /live within 7 days/.test(g.spoken) && /no browser warnings/.test(g.spoken) && /get back everything you've paid/.test(g.spoken) && /not part of the guarantee/.test(g.spoken) && !/£\d+ back|can't be hacked|unhackable|guaranteed secure/i.test(g.spoken), 'the guarantee said plainly: live within 7 days of domain access, no browser warnings, everything they\'ve paid back; the AI measurement is said to be outside the guarantee (v8, no "£99 back")');
+  ok(/Never promise a ranking, a recommendation, that AI will name them/.test(g.caution) && /hacked/.test(g.caution), 'and the rep is told what never to promise (rankings, AI naming them, a site that can never be hacked)');
   // 2026-10-06 (sales-team-today, Paul): the objection is now "Can you guarantee I'll show up?".
   const appear = buildColdCallPlaybook(base()).objections.find((o) => o.objection === "Can you guarantee I'll show up?")?.answer ?? '';
   ok(/^No one can promise AI will name you/.test(appear) && /the measurement/.test(appear) && /you get your money back\.$/.test(appear), '"Can you guarantee I\'ll show up?" — nobody can promise a placement; the measurement or the money back, with no hedge after it');

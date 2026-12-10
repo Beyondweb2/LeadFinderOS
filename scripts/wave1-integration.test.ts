@@ -117,7 +117,7 @@ const row: QcRow = { status: 'answers_saved', quick_close: null, cols: {} };
   const close = buildCallClose('none');
   ok(close.routes.length === 1 && close.routes[0].route === 'build', 'a lead with no website: the call screen offers Build only');
   ok(close.guarantee.headline === QUICK_CLOSE_PROMISE && GUARANTEE_HEADLINE === QUICK_CLOSE_PROMISE, 'the call screen and Quick Close say the SAME guarantee line (one copy)');
-  ok(close.routes[0].spoken.join(' ').includes(`${totalPaymentsFor('build')} payments in total`) && /the day after your refund window closes, 7 days after we send your four-week audit results/.test(close.routes[0].spoken.join(' ')), 'the spoken Build offer: 12 payments in total, monthly from the day after the 7-day refund window (v7, 2026-10-30)');
+  ok(close.routes[0].spoken.join(' ').includes(`${totalPaymentsFor('build')} payments in total`) && /30 days after your new website goes live/.test(close.routes[0].spoken.join(' ')) && !/refund window/.test(close.routes[0].spoken.join(' ')), 'the spoken Build offer: 12 payments in total, monthly from 30 days after the new website goes live (v8, 2026-12-10)');
   let route: unknown = null;
   for (const [k, v] of [['decision_maker', 'yes'], ['manager', 'owner'], ['payment_plan', 'six']] as const) {
     /* 2026-10-30: picking a plan sends route 'build' WITH it (QuickCloseDialog pickPlan). */

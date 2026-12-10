@@ -16,7 +16,7 @@ import path from "node:path";
 import {
   adoptLink, answersKey, buildConsentsFor, BUILD_CONSENT_NO_DOMAIN, BUILD_CONSENTS, cleanAnswers, LINK_CLAIM_MS, linkStep, linkUsable, linkUsableUntilMs, SIGNUP_LINK_LIFETIME_MS,
   closeFlow, mergeAnswers, missingQuestions, planQuickCloseSave, quickCloseEmail, quickCloseGreeting, quickCloseMessage, quickCloseScript, quickCloseState,
-  QUICK_CLOSE_AGREEMENT_LINE, QUICK_CLOSE_PROMISE, QUICK_CLOSE_QUESTIONS, routeOwnershipLine, routeTermsLines, stripeSessionIdFromUrl,
+  QUICK_CLOSE_AGREEMENT_LINE, QUICK_CLOSE_PROMISE_V5, QUICK_CLOSE_QUESTIONS, routeOwnershipLine, routeTermsLines, stripeSessionIdFromUrl,
   type QcRecord, type QuickCloseAnswers,
 } from "../src/lib/quickClose.ts";
 import { FINDABLE_GUARANTEE } from "../src/lib/findableOffer.ts";
@@ -270,7 +270,7 @@ for (const route of ["build"] as const) {
   ok(route === "build" ? /builds, hosts and manages a new website/.test(own) && /website is theirs/.test(terms) : /keep their existing website/.test(own) && /stays theirs/.test(own) && /plan ends/.test(terms) && !/29\.99/.test(terms), `${route}: who owns the website is said; Build: theirs after the payments; Optimise: the plan ends, no £29.99`);
   const url = "https://findable.live/agree/" + "b".repeat(64);
   for (const [label, text] of [["script", quickCloseScript(route, "legacy_twelve")], ["message", quickCloseMessage("Bob Smith", url, route)], ["email", quickCloseEmail({ greetName: "Bob", businessName: "ABC Ltd", url, route, senderName: "Sumi" }).text]] as const) {
-    ok(text.includes(`${n} payments in total`) && text.includes("(the minimum term)") && !/-month minimum/.test(text) && text.includes(QUICK_CLOSE_PROMISE) && text.includes(FINDABLE_GUARANTEE) && /read and sign the Client Service Agreement/.test(text) && !/tick to accept/.test(text), `${route} ${label}: payments, minimum term, the guarantee (exact) and signing the agreement before paying (v3)`);
+    ok(text.includes(`${n} payments in total`) && text.includes("(the minimum term)") && !/-month minimum/.test(text) && text.includes(QUICK_CLOSE_PROMISE_V5) && text.includes(FINDABLE_GUARANTEE) && /read and sign the Client Service Agreement/.test(text) && !/tick to accept/.test(text), `${route} ${label}: payments, minimum term, the guarantee (exact) and signing the agreement before paying (v3)`);
     ok(!/guaranteed|rank|top of|recommend|cited|citation|week six/i.test(text), `${route} ${label}: no ranking / recommendation / citation promise, no "week six"`);
     ok(!/\([^)]*\(/.test(text), `${route} ${label}: no nested brackets (A-29)`);
   }
