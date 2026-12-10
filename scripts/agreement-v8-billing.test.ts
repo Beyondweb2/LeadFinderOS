@@ -98,6 +98,8 @@ ok(!agreementKeyPointsFor({ route: 'build', version: 'v7.1', paymentPlan: 'compl
 ok(accessDateEmail({ businessName: 'X', accessDay: '2026-12-12', resultsTargetDay: '2027-01-09', v8: true }).text.includes('30 days after your new website goes live'), 'the v8 Access Date email dates the monthly from go-live');
 ok(accessDateEmail({ businessName: 'X', accessDay: '2026-12-12', resultsTargetDay: '2027-01-09', v7: true }).text.includes('refund window'), 'the v7 Access Date email is unchanged');
 
+ok(read('src/lib/agreementPageHtml.ts').includes('No monthly payment is taken until ${MONTHLY_START_V8_WORDS}.'), 'the signed page tells a v8 client the monthly waits for go-live, never a refund window');
+
 console.log('── 7. THE DATABASE ACCEPTS v8, ADDITIVELY ──');
 {
   const m = read('supabase/migrations/20270106090000_agreement_v8_website_guarantee.sql');

@@ -30,7 +30,7 @@ import {
 import { afterTermSummaryWords } from './planTerms.ts';
 import { FINDABLE_CONTINUING_GBP, FINDABLE_MONTHLY_GBP, FINDABLE_SETUP_PRICE_GBP, MONTHLY_START_V3_WORDS, SERVICE_ROUTE_NAME, totalPaymentsFor } from './findableOffer.ts';
 import { planSummaryRows, planSummaryRowsForPlan, signingDayWords } from './signupSummary.ts';
-import { PAYMENT_PLAN_NAME, isTwoPlanAgreement, planFullName, planHasInstalments, type PaymentPlan } from './paymentPlans.ts';
+import { MONTHLY_START_V8_WORDS, PAYMENT_PLAN_NAME, isTwoPlanAgreement, planFullName, planHasInstalments, type PaymentPlan } from './paymentPlans.ts';
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 /** Escaped text with any email address kept out of Cloudflare's obfuscation (see the note below). */
@@ -289,7 +289,9 @@ export function agreementPageHtml(m: AgreementPageModel): string {
         <button type="submit">Continue to secure payment</button>
         <p class="muted small" style="margin-top:10px">${m.payFor.plan && !planHasInstalments(m.payFor.plan)
           ? 'Payment is taken by Stripe. This is your one payment for the plan.'
-          : 'Payment is taken by Stripe and your card is saved for the monthly payments in your agreement. No monthly payment is taken until the day after your refund window closes.'}</p>
+          : m.version === 'v8'
+            ? `Payment is taken by Stripe and your card is saved for the monthly payments in your agreement. No monthly payment is taken until ${MONTHLY_START_V8_WORDS}.`
+            : 'Payment is taken by Stripe and your card is saved for the monthly payments in your agreement. No monthly payment is taken until the day after your refund window closes.'}</p>
       </form>` : '';
     return shell('Agreement signed', `${m.payFor && !m.paid ? stepsHtml('pay') : m.paid ? stepsHtml('paid') : ''}<div class="card">
       ${m.justSigned ? '<div class="ok">Thank you. Your agreement is signed.</div>' : ''}
