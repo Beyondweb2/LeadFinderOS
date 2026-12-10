@@ -582,3 +582,11 @@ export const FINDABLE_CONTACT_EMAIL = "paul@findable.live";
 export const FINDABLE_CONTACT_WHATSAPP = "447943262742";
 
 export const REMEASURE_CLAIM_SENTENCE = "If that number has not gone up, email us within 14 days of your results and we'll refund your £99.";
+
+/* ⛔ THE WEBSITE GUARANTEE (agreement v8, Paul, 2026-12-10). Replaces the AI visibility money-back guarantee for NEW sales once
+   v8 is signable (clientAgreement.ts V8). Paul's exact words; BYTE-LOCKED to findable-site's GUARANTEE and DELIVERY_CLAIM_SENTENCE
+   to its REFUND_CLAIM_SENTENCE (check-cross-repo-sync.mjs, both repos). FINDABLE_GUARANTEE and REMEASURE_CLAIM_SENTENCE above
+   stay unchanged: clients who signed v5 to v7.1 keep the guarantee they signed, and their results emails still say it.
+   ⛔ Never "unhackable", "guaranteed secure", or any promise about AI visibility beside this. */
+export const FINDABLE_DELIVERY_GUARANTEE = "Your new secure site is live within 7 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.";
+export const DELIVERY_CLAIM_SENTENCE = "If it is not live by then, email us any time up to 7 days after it goes live and we'll refund everything you have paid us, and you can cancel.";

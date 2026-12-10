@@ -101,9 +101,11 @@ const PAIRS = [
        Paul folded the claim window into the refund sentence and the two constants became one, so
        the site's GUARANTEE is checked against the contractual constant itself — the sentence
        findable-checkout puts in the Stripe line-item description. */
+    /* 🔴 2026-12-10 (agreement v8): the site's GUARANTEE is now the WEBSITE guarantee, FINDABLE_DELIVERY_GUARANTEE. The old
+       FINDABLE_GUARANTEE stays in LeadFinderOS, unchanged, for clients who signed v5 to v7.1. */
     what: 'the guarantee',
     kind: 'string',
-    mine: { file: path.join(LFOS, 'findableOffer.ts'), name: 'FINDABLE_GUARANTEE' },
+    mine: { file: path.join(LFOS, 'findableOffer.ts'), name: 'FINDABLE_DELIVERY_GUARANTEE' },
     theirs: { file: path.join(SITE, 'site.ts'), name: 'GUARANTEE' },
     why: 'The site shows this sentence and findable-checkout charges against it. A customer must not agree to one wording at checkout and read another on the page that sold it.',
   },
@@ -114,7 +116,7 @@ const PAIRS = [
        not say three different things. */
     what: 'the refund claim sentence',
     kind: 'string',
-    mine: { file: path.join(LFOS, 'findableOffer.ts'), name: 'REMEASURE_CLAIM_SENTENCE' },
+    mine: { file: path.join(LFOS, 'findableOffer.ts'), name: 'DELIVERY_CLAIM_SENTENCE' },
     theirs: { file: path.join(SITE, 'site.ts'), name: 'REFUND_CLAIM_SENTENCE' },
     why: 'The four-week results email tells a client how to claim in these words; /refunds states the policy in these words. They cannot differ.',
   },
