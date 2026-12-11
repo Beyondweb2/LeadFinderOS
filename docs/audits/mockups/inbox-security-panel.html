@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MOCKUP — Inbox with Security pill and lead side panel</title>
+<!-- Mockup only (docs/audits/v1-ux-audit-2026-12-11.md, section 3). Sample data.
+     Three columns: list 300px | thread | lead panel 320px (V2 LeadDialog right-hand column pattern). -->
+<style>
+  :root{--bg:#0b0f17;--card:#111723;--line:#1f2736;--ink:#e7eaf0;--muted:#8a93a3;--red:#e5484d;--amber:#f5a524;--green:#30a46c;--sky:#4aa3df;--gold:#d4af37}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  .top{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+  .top h1{font-size:18px;margin:0 12px 0 0}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg span{padding:5px 12px;color:var(--muted)}.seg .on{background:#1b2333;color:var(--ink)}
+  select,.inp{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:5px 8px;font:inherit}
+  .grid{display:grid;grid-template-columns:300px 1fr 320px;height:calc(100vh - 51px)}
+  .list{border-right:1px solid var(--line);overflow:hidden}
+  .row{padding:10px 12px;border-bottom:1px solid var(--line)}
+  .row.sel{background:#141c2b;border-left:3px solid var(--sky)}
+  .row .n{display:flex;justify-content:space-between;font-weight:600}
+  .row .p{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pills{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center}
+  .pill{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .sec{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;position:relative}
+  .sec i{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .sec.r{background:rgba(229,72,77,.15);color:#ff8a8d}.sec.r i{background:var(--red)}
+  .sec.a{background:rgba(245,165,36,.15);color:#ffc66b}.sec.a i{background:var(--amber)}
+  .sec.g{background:rgba(48,164,108,.15);color:#6fdc9f}.sec.g i{background:var(--green)}
+  .sec.u{background:#1a2130;color:var(--muted)}.sec.u i{background:#555}
+  .ai{font-size:11.5px;color:var(--muted)}.ai b{color:#ff8a8d;font-weight:600}.ai em{color:#6fdc9f;font-style:normal}
+  .status{background:#1b2333;color:#cfd6e3}
+  .thread{display:flex;flex-direction:column;min-width:0}
+  .th{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .th h2{margin:0;font-size:16px;margin-right:6px}
+  .msgs{flex:1;padding:18px;display:flex;flex-direction:column;gap:10px}
+  .b{max-width:62%;padding:9px 12px;border-radius:12px;background:#172031}
+  .b.me{align-self:flex-end;background:#13372a}
+  .b small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+  .draft{align-self:flex-end;max-width:62%;border:1px dashed var(--sky);border-radius:12px;padding:10px 12px}
+  .draft .h{font-size:11.5px;color:var(--sky);font-weight:700;margin-bottom:4px}
+  .btns{display:flex;gap:6px;margin-top:8px}
+  .btn{background:#1b2333;border:1px solid var(--line);border-radius:7px;padding:5px 10px;color:var(--ink);font:inherit;font-size:12.5px}
+  .btn.pri{background:var(--green);border-color:var(--green);color:#04150c;font-weight:700}
+  .compose{border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:8px}
+  .compose .inp{flex:1;padding:9px}
+  aside{border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .lbl{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:8px;display:flex;justify-content:space-between}
+  .kv{display:flex;gap:8px;padding:3px 0;font-size:13px}.kv span:first-child{width:18px;color:var(--muted)}
+  .fold{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-weight:600}
+  .fold small{color:var(--muted);font-weight:400;margin-left:6px}
+  .fold::after{content:"▾";color:var(--muted)}
+  .find{display:flex;gap:8px;font-size:13px;padding:4px 0}.find i{flex:0 0 8px;height:8px;border-radius:50%;margin-top:6px}
+  .muted{color:var(--muted);font-size:12px}
+  .hover{position:absolute;top:26px;left:0;z-index:5;width:290px;background:#0f1522;border:1px solid #2a3449;border-radius:12px;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,.5);color:var(--ink);font-weight:400;font-size:12.5px;white-space:normal}
+  .hover b{display:block;font-size:13px;margin-bottom:4px}
+  .mock{position:fixed;right:12px;bottom:12px;background:#ffeb3b;color:#000;font:700 12px system-ui;padding:6px 10px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Inbox</h1>
+  <div class="seg"><span class="on">WhatsApp</span><span>SMS · 1</span></div>
+  <select><option>Show: Waiting on us (6)</option></select>
+  <select><option>Security: any</option></select>
+  <select><option>Next action: any</option></select>
+  <span style="flex:1"></span>
+  <span class="muted">More filters ▾</span>
+</div>
+<div class="grid">
+  <div class="list">
+    <div style="padding:10px 12px"><input class="inp" style="width:100%" placeholder="Search by business name…"></div>
+    <div class="row sel">
+      <div class="n"><span>Example Driving School</span><span class="muted">2m</span></div>
+      <div class="p">Them: how much would it cost to fix?</div>
+      <div class="pills">
+        <span class="sec r"><i></i>Security
+          <span class="hover"><b>Security: red — 2 real problems</b>
+            <span class="find"><i style="background:var(--red)"></i>"Not secure" warning — certificate expired 2 Dec</span>
+            <span class="find"><i style="background:var(--red)"></i>Booking plugin 2 versions behind</span>
+            <span class="find"><i style="background:var(--amber)"></i>WordPress 6.2 (out of date)</span>
+            <span class="muted">Google shows no warning · checked 9 Dec · open lead panel for evidence</span>
+          </span>
+        </span>
+        <span class="ai">AI <b>0/3</b> · <b>0/3</b></span>
+        <span class="pill status">Replied</span>
+      </div>
+    </div>
+    <div class="row" style="padding-top:44px"><div class="n"><span>Glow Aesthetics Clinic</span><span class="muted">1h</span></div><div class="p">You: Thanks Sarah, I'll send the check over</div>
+      <div class="pills"><span class="sec a"><i></i>Security</span><span class="ai">AI <em>2/3</em> · <b>0/3</b></span><span class="pill status">Contacted</span></div></div>
+    <div class="row"><div class="n"><span>Harbour View B&amp;B</span><span class="muted">3h</span></div><div class="p">Them: Who are you?</div>
+      <div class="pills"><span class="sec g"><i></i>Security</span><span class="ai">AI <b>0/3</b> · <b>0/3</b></span><span class="pill status">Replied</span></div></div>
+    <div class="row"><div class="n"><span>QuickLock 24h Locksmiths</span><span class="muted">yesterday</span></div><div class="p">You: Morning! Quick one about your site…</div>
+      <div class="pills"><span class="sec u"><i></i>Not checked</span><span class="ai">AI –</span><span class="pill status">Contacted</span></div></div>
+  </div>
+
+  <div class="thread">
+    <div class="th">
+      <h2>Example Driving School</h2>
+      <span class="pill status">Replied ▾</span>
+      <span class="pill">Next: Call · Tomorrow</span>
+      <span class="pill" style="color:var(--green)">Window open · 21h</span>
+      <span style="flex:1"></span>
+      <button class="btn">★</button><button class="btn">Not interested</button><button class="btn">⋯</button>
+    </div>
+    <div class="msgs">
+      <div class="b me">Hi, it's Paul from Findable. We ran a free website check on exampledrivingschool.co.uk and found a "Not secure" warning customers see before your site. Want the details?<small>Tue 10:02 · template</small></div>
+      <div class="b">yes please. how bad is it?<small>Tue 10:40</small></div>
+      <div class="b me">Here's the check: findable.live/l/ab12cd34 — the certificate expired on 2 Dec, so browsers warn visitors off.<small>Tue 10:45</small></div>
+      <div class="b">how much would it cost to fix?<small>2m ago</small></div>
+      <div class="draft"><div class="h">AI DRAFT · NEEDS APPROVAL</div>
+        Good question. We rebuild the site on a secure network with nothing to patch. It's £99 a month, and it's live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny. Shall I call you tomorrow to walk you through it?
+        <div class="btns"><button class="btn pri">Approve &amp; send</button><button class="btn">Edit</button><button class="btn">Reject</button></div></div>
+    </div>
+    <div class="compose"><input class="inp" placeholder="Type a reply…"><button class="btn">Templates</button><button class="btn pri">Send</button></div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <div class="lbl"><span>Security</span><span class="sec r"><i></i>Red</span></div>
+      <div class="find"><i style="background:var(--red)"></i><span>"Not secure" warning — certificate expired 2 Dec</span></div>
+      <div class="find"><i style="background:var(--red)"></i><span>Booking plugin 2 versions behind</span></div>
+      <div class="find"><i style="background:var(--amber)"></i><span>WordPress 6.2 (out of date)</span></div>
+      <div class="muted">Site up · Google shows no warning · checked 9 Dec</div>
+      <div class="btns"><button class="btn">Open website check</button><button class="btn">Copy link</button><button class="btn">Re-check</button></div>
+    </div>
+    <div class="card">
+      <div class="lbl"><span>Details</span><span>Open lead ↗</span></div>
+      <div class="kv"><span>☎</span><span>07700 900123 · copy</span></div>
+      <div class="kv"><span>🌐</span><span>exampledrivingschool.co.uk ↗</span></div>
+      <div class="kv"><span>📍</span><span>Driving instructor · Leeds LS6</span></div>
+      <div class="kv"><span>👤</span><span>Sam (owner)</span></div>
+      <div class="kv"><span>🏢</span><span>Sole trader (Companies House: no match)</span></div>
+      <div class="muted" style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px">Owner: Paul · Campaign: Secure sites – Dec · added 4 Dec</div>
+    </div>
+    <div class="card">
+      <div class="lbl"><span>Where they are</span></div>
+      <div class="kv"><span>•</span><span>Status: Replied · Next: Call tomorrow</span></div>
+      <div class="kv"><span>•</span><span>Last contact: you, Tue 10:45</span></div>
+      <div class="kv"><span>•</span><span>Opened the check: Tue 10:51</span></div>
+    </div>
+    <div class="fold">AI visibility <small>0/3 ChatGPT · 0/3 Gemini</small></div>
+    <div class="fold">History <small>9 events · latest 2m</small></div>
+    <div class="fold">Notes <small>1 note</small></div>
+    <div class="fold">Close &amp; payment <small>not started</small></div>
+    <div class="fold">Edit details</div>
+  </aside>
+</div>
+<div class="mock">MOCKUP — sample data, hover shown open</div>
+</body>
+</html>
