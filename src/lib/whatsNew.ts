@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-11-more-info-v8-guarantee', date: '2026-12-11', title: 'Send more info and the call screen now say the 10-day website guarantee', audience: 'all',
+    body: "The Send more info email and text, the call screen's \"What we offer\" list, the call objection answers and two reply drafts no longer promise \"we improve AI visibility or you get your money back\". They now lead with security (no WordPress or plugins to patch, every page checked before it reaches visitors, not on Amazon, Google or Microsoft's cloud) and say: \"Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.\" AI visibility is mentioned only as a free extra.",
+    report: {
+      added: ['Security lines at the top of the Send more info email and the call-screen offer list.'],
+      changed: ['Send more info email and text: the v8 10-day promise replaces the AI money-back guarantee.', 'Call screen "What we offer", the "Why £99?", "Can I cancel?" and "Can you guarantee I\'ll show up?" answers, and the "will I definitely be recommended?" and "too expensive" reply drafts say the same promise.'],
+      removed: ['The old AI money-back guarantee from every message and script a new prospect sees.'],
+      effect: 'Nothing is sent by this change. Clients who signed v7.1 or earlier keep their own pages and wording.'
+    } },
   { id: '2026-12-10-guarantee-10-days', date: '2026-12-10', title: 'The guarantee is now 10 days, not 7', audience: 'all',
     body: "The guarantee for new sign-ups is now: \"Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.\" Nothing else changes: the claim window is still up to 7 days after the site goes live, and the first monthly is still 30 days after go-live. Clients who signed v7.1 or earlier keep what they signed.",
     report: {

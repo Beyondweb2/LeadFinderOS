@@ -13,6 +13,7 @@
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 import { plainIssueTitle, type WebsiteIssue } from './websiteCheck.ts';
 import { COMPLETE_UPFRONT_MONTHS, PAYMENT_PLAN_SPEC, completeUpfrontSavingGbp, gbpWords } from './paymentPlans.ts';
+import { FINDABLE_DELIVERY_GUARANTEE } from './findableOffer.ts';
 
 /** How many website issues "What we found" shows before "Show all". */
 export const FOUND_ISSUES_SHOWN = 3;
@@ -142,18 +143,21 @@ export function offerUnderLine(): string {
 }
 export const OFFER_UNDER_LINE = offerUnderLine();
 
-/** The offer list, top to bottom. Every figure is read from paymentPlans.ts, never typed here. */
+/** The offer list, top to bottom. Every figure is read from paymentPlans.ts, never typed here.
+ *  ⛔ Agreement v8 (Paul, 2026-12-11): security first; the promise is FINDABLE_DELIVERY_GUARANTEE word for word; AI visibility
+ *  is a free extra only, never a promise. Never the old "we improve AI visibility or you get your money back". */
 export function offerLines(): string[] {
   const c = PAYMENT_PLAN_SPEC.complete;
   return [
-    'Money-back guarantee: we improve AI visibility or you get your money back',
+    `Our promise: ${FINDABLE_DELIVERY_GUARANTEE}`,
     `${gbpWords(c.monthlyGbp)} a month, or ${gbpWords(PAYMENT_PLAN_SPEC.complete_upfront.firstGbp)} up front for the year (saves ${gbpWords(completeUpfrontSavingGbp())})`,
-    'Day 1: a discovery audit to find the questions they can win, plus a 20-question baseline audit',
-    'We build an AI-optimised website set up to win those questions',
-    'Every month: we re-run the 20-question audit to measure how often AI names them',
+    'A new secure website: no WordPress or plugins to patch',
+    'Every page is checked before it reaches their visitors',
+    "Not on Amazon, Google or Microsoft's cloud",
     'We handle their review replies',
     'We add them to relevant directories, where it applies',
     'Changes and updates, within reason',
     `We host the site. They own it after the final payment (up front: after the ${COMPLETE_UPFRONT_MONTHS} months).`,
+    'Free extra: built so AI tools like ChatGPT can read it, and we measure how often AI names them. Never a promise AI will name them',
   ];
 }

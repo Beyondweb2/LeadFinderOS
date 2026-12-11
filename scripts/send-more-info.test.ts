@@ -10,6 +10,7 @@ import {
 } from '../src/lib/moreInfoMessage.ts';
 import { DEFAULT_PROTECTION_LIMITS, GUARD_ACTIONS } from '../src/lib/protectionLimits.ts';
 import { ACTIVITY_LABEL } from '../src/lib/salesCrm.ts';
+import { FINDABLE_DELIVERY_GUARANTEE } from '../src/lib/findableOffer.ts';
 
 let failures = 0;
 const ok = (condition: boolean, label: string) => { if (!condition) failures++; console.log(`${condition ? 'PASS' : 'FAIL'} ${label}`); };
@@ -29,16 +30,17 @@ Here's the info you asked for, and your AI report: ${LINK}
 
 When people ask ChatGPT, Gemini or Google AI for a plumber near you, it recommends your competitors instead of you.
 
-Here's what we do about it:
+Here's what we do:
 
-- We find the questions your customers ask AI that you can actually win, then build your site to answer them, so AI understands who you are, what you do and where you work
-- We can work with the design you already have, or make you a new, improved one at no extra cost
-- We get your details right on the directories and listings AI checks
+- We build you a new secure website with no WordPress or plugins to patch
+- Every page is checked before it reaches your visitors
+- It isn't on Amazon, Google or Microsoft's cloud
 - We reply to your reviews for you, so your business looks active and looked after
+- Free extra: we build it so AI tools like ChatGPT can read it (we can't promise AI will name you)
 
 It's £99 a month for 12 months (or £999 up front).
 
-We improve your AI visibility or you get your money back. We measure 20 searches your customers make when you join, then again at 4 weeks, and if you're not named more we refund everything you've paid.
+Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.
 
 Any questions, just reply to this email, or have a look at findable.live
 
@@ -47,21 +49,23 @@ Findable`;
 ok(moreInfoEmailBody(v()) === EMAIL, 'email body = Paul\'s text with only the variables filled');
 const SMS = `Hi Smith Plumbing Ltd, here's your AI report: ${LINK}
 
-AI recommends your competitors right now. We fix what it reads so you get named.
+AI recommends your competitors right now. We build you a new secure site: no WordPress or plugins to patch, every page checked before it reaches visitors, not on Amazon, Google or Microsoft's cloud. Free extra: AI tools like ChatGPT can read it.
 
-£99 a month for 12 months (or £999 up front), money back if your AI visibility doesn't improve.
+£99 a month for 12 months (or £999 up front). Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.
 
 findable.live
 Valentin, Findable
 Reply STOP to opt out`;
 ok(moreInfoSmsBody(v()) === SMS, 'text body = Paul\'s text, the price from the ONE price line setting');
+ok(moreInfoEmailBody(v()).includes(FINDABLE_DELIVERY_GUARANTEE) && moreInfoSmsBody(v()).includes(FINDABLE_DELIVERY_GUARANTEE), 'both carry the v8 promise from the one constant, word for word');
+ok(![moreInfoEmailBody(v()), moreInfoSmsBody(v())].some((t) => /money back|improve your AI visibility|visibility doesn't improve/i.test(t)), 'neither carries the old AI money-back guarantee');
 ok(!moreInfoSmsBody(v()).includes('£99/month'), 'the text never names the monthly figure on its own (the setting carries both)');
 
 console.log('\n── already named in some answers ──');
 const some = v({ named: { kind: 'some', named: 2, total: 9 } });
 ok(moreInfoEmailBody(some).includes('When people ask ChatGPT, Gemini or Google AI for a plumber near you, AI mentions you sometimes, but mostly recommends your competitors.'), 'email swaps the competitor sentence');
 ok(!moreInfoEmailBody(some).includes('instead of you'), '…and drops the "instead of you" sentence');
-ok(moreInfoSmsBody(some).includes('AI mentions you sometimes, but mostly recommends your competitors. We fix what it reads'), 'text swaps it too');
+ok(moreInfoSmsBody(some).includes('AI mentions you sometimes, but mostly recommends your competitors. We build you a new secure site'), 'text swaps it too');
 ok(moreInfoWarning(some.named) === null, 'named in 2 of 9: no warning');
 ok(moreInfoWarning({ kind: 'some', named: 5, total: 9 })?.includes('56%') === true, 'named in more than half: a warning (never a block)');
 ok(moreInfoBlock({ businessName: 'X', reportLink: LINK, trade: 'a plumber', senderName: 'V', named: { kind: 'all', total: 9 } }) !== null, 'named in every answer: nothing can be sent');

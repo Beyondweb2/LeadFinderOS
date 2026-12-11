@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildSimpleScript, contactFirstNameOf, dedupeIssues, foundIssues, greetingLine, offerLines, simpleScriptSpoken, FOUND_ISSUES_SHOWN, OFFER_UNDER_LINE, SAY_IT_LINE } from '../src/lib/simpleCallScript.ts';
 import { websiteWasAdded } from '../src/lib/newWebsiteCheck.ts';
 import type { WebsiteIssue } from '../src/lib/websiteCheck.ts';
+import { FINDABLE_DELIVERY_GUARANTEE } from '../src/lib/findableOffer.ts';
 
 let f = 0;
 const ok = (c: boolean, m: string) => { console.log(`${c ? '  PASS' : '  FAIL'} ${m}`); if (!c) f++; };
@@ -45,7 +46,8 @@ ok(SAY_IT_LINE === "Say it may make it harder. Never say it's the reason.", 'the
 
 console.log('── What we offer ──');
 const offer = offerLines();
-ok(offer.length === 9 && offer[0].startsWith('Money-back guarantee') && offer[1] === '£99 a month, or £999 up front for the year (saves £189)' && offer[8] === 'We host the site. They own it after the final payment (up front: after the 12 months).', 'nine lines, the price read from the plan constants');
+ok(offer.length === 10 && offer[0] === 'Our promise: ' + FINDABLE_DELIVERY_GUARANTEE && offer[1] === '£99 a month, or £999 up front for the year (saves £189)' && offer[2].includes('no WordPress or plugins to patch') && offer[8] === 'We host the site. They own it after the final payment (up front: after the 12 months).' && offer[9].startsWith('Free extra:'), 'ten lines: the v8 promise, the price from the plan constants, security first, AI only as a free extra');
+ok(!offer.some((l) => /money.back|improve AI visibility/i.test(l)), 'the offer never carries the old AI money-back guarantee');
 ok(OFFER_UNDER_LINE === 'Price an issue? Offer paying up front (save £189). Still an issue? Essential, in Close below.', 'the Essential line under it');
 
 console.log('── a website added to a lead that had none ──');
