@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MOCKUP — Outreach, simplified (security first)</title>
+<!-- Mockup only (docs/audits/v1-ux-audit-2026-12-11.md, section 1a). Sample data.
+     From ~70 visible controls to: 1 header row, 1 filter row, 7 columns, 1 bulk bar with a More menu. -->
+<style>
+  :root{--bg:#0b0f17;--card:#111723;--line:#1f2736;--ink:#e7eaf0;--muted:#8a93a3;--red:#e5484d;--amber:#f5a524;--green:#30a46c;--sky:#4aa3df}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:16px 22px}
+  .head{display:flex;align-items:center;gap:10px}
+  .head h1{margin:0;font-size:20px;margin-right:auto}
+  .btn{background:#1b2333;border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--ink);font:inherit;font-size:13px;white-space:nowrap}
+  .btn.pri{background:var(--green);border-color:var(--green);color:#04150c;font-weight:700}
+  select,.inp{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 9px;font:inherit;font-size:13px}
+  .strip{display:flex;gap:12px;margin:12px 0;color:var(--muted);font-size:13px;align-items:center}
+  .strip b{color:var(--ink)}
+  .chips{display:flex;gap:8px;margin:12px 0}
+  .chip{border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:13px;color:var(--muted)}
+  .chip.on{border-color:var(--red);color:#ff8a8d;background:rgba(229,72,77,.08)}
+  .chip b{color:var(--ink);margin-left:4px}
+  .filters{display:flex;gap:8px;align-items:center}
+  .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg span{padding:6px 10px;font-size:12.5px;color:var(--muted);border-right:1px solid var(--line)}.seg span:last-child{border-right:0}
+  .seg .on{background:#1b2333;color:var(--ink)}
+  .bulk{display:flex;gap:8px;align-items:center;background:#13233a;border:1px solid #23406a;border-radius:10px;padding:8px 12px;margin:12px 0}
+  .bulk b{margin-right:6px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  .biz b{display:block}.biz span{color:var(--muted);font-size:12.5px}
+  .sec{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px}
+  .sec i{width:8px;height:8px;border-radius:50%}
+  .sec.r{background:rgba(229,72,77,.15);color:#ff8a8d}.sec.r i{background:var(--red)}
+  .sec.a{background:rgba(245,165,36,.15);color:#ffc66b}.sec.a i{background:var(--amber)}
+  .sec.g{background:rgba(48,164,108,.15);color:#6fdc9f}.sec.g i{background:var(--green)}
+  .sec.u{background:#1a2130;color:var(--muted)}.sec.u i{background:#555}
+  .why{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+  .pill{font-size:12px;padding:3px 9px;border-radius:99px;background:#1b2333;color:#cfd6e3}
+  .na{font-size:12.5px}.na.over{color:#ff8a8d}
+  .acts{display:flex;gap:6px}
+  .ic{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;background:#141b28;font-size:14px}
+  .muted{color:var(--muted);font-size:12.5px}
+  .mock{position:fixed;right:12px;bottom:12px;background:#ffeb3b;color:#000;font:700 12px system-ui;padding:6px 10px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>Outreach</h1>
+  <select><option>Campaign: Secure sites – Dec</option></select>
+  <button class="btn">Import</button>
+  <button class="btn pri">+ Add a lead</button>
+</div>
+<div class="strip"><span>WhatsApp queue: <b>14 waiting</b> · next send 10:42</span><span>·</span><span><b>3 overdue</b> next actions</span><span style="margin-left:auto">Open queue →</span></div>
+
+<div class="chips">
+  <span class="chip on">Ready to message<b>42</b></span>
+  <span class="chip">Red — call first<b>118</b></span>
+  <span class="chip">Amber — WordPress risk<b>204</b></span>
+  <span class="chip">My follow-ups due<b>7</b></span>
+  <span class="chip">Interested ★<b>12</b></span>
+</div>
+
+<div class="filters">
+  <input class="inp" style="width:240px" placeholder="Search name, phone, town…">
+  <span class="muted">Security</span>
+  <div class="seg"><span class="on">Any</span><span>Red</span><span>Amber</span><span>Green</span><span>Not checked</span></div>
+  <select><option>Status: any</option></select>
+  <select><option>Next action: any</option></select>
+  <select><option>Whose: My leads</option></select>
+  <button class="btn">More filters (0) ▾</button>
+  <span class="muted" style="margin-left:auto">Sort: Security, worst first ▾</span>
+</div>
+
+<div class="bulk"><b>3 selected</b>
+  <button class="btn pri">Queue WhatsApp</button><button class="btn">Queue text</button>
+  <button class="btn">Set status ▾</button><button class="btn">Next action ▾</button>
+  <button class="btn">Move to campaign ▾</button><button class="btn">Assign ▾</button>
+  <button class="btn">More ▾</button><span class="muted" style="margin-left:auto">Clear</span>
+</div>
+
+<table>
+  <thead><tr><th style="width:30px"><input type="checkbox"></th><th>Business</th><th>Phone</th><th>Security</th><th>Status</th><th>Next action</th><th style="width:130px"></th></tr></thead>
+  <tbody>
+    <tr><td><input type="checkbox" checked></td><td class="biz"><b>Example Driving School</b><span>Driving instructor · Leeds · Ltd</span></td><td>07700 900123</td>
+      <td><span class="sec r"><i></i>Red</span><span class="why">"Not secure" · old plugin</span></td><td><span class="pill">Replied</span></td><td class="na over">Call · overdue 1d</td>
+      <td class="acts"><span class="ic">☎</span><span class="ic">💬</span><span class="ic">✉</span><span class="ic">⋯</span></td></tr>
+    <tr><td><input type="checkbox" checked></td><td class="biz"><b>Glow Aesthetics Clinic</b><span>Aesthetics · Harrogate · Sole trader</span></td><td>07700 900456</td>
+      <td><span class="sec a"><i></i>Amber</span><span class="why">WordPress 6.1 (2022)</span></td><td><span class="pill">Contacted</span></td><td class="na">WhatsApp · Fri</td>
+      <td class="acts"><span class="ic">☎</span><span class="ic">💬</span><span class="ic" style="opacity:.35" title="Sole trader: email needs consent">✉</span><span class="ic">⋯</span></td></tr>
+    <tr><td><input type="checkbox" checked></td><td class="biz"><b>Harbour View B&amp;B</b><span>Guest house · Whitby · Ltd</span></td><td>07700 900789</td>
+      <td><span class="sec r"><i></i>Red</span><span class="why">Warning page</span></td><td><span class="pill">New</span></td><td class="muted">+ Set</td>
+      <td class="acts"><span class="ic">☎</span><span class="ic">💬</span><span class="ic">✉</span><span class="ic">⋯</span></td></tr>
+    <tr><td><input type="checkbox"></td><td class="biz"><b>QuickLock 24h Locksmiths</b><span>Locksmith · York · Unknown</span></td><td>07700 900321</td>
+      <td><span class="sec u"><i></i>Not checked</span><span class="why">Check now</span></td><td><span class="pill">New</span></td><td class="muted">+ Set</td>
+      <td class="acts"><span class="ic">☎</span><span class="ic">💬</span><span class="ic" style="opacity:.35">✉</span><span class="ic">⋯</span></td></tr>
+    <tr><td><input type="checkbox"></td><td class="biz"><b>Northside Driving Lessons</b><span>Driving instructor · Leeds · Ltd</span></td><td>07700 900654</td>
+      <td><span class="sec g"><i></i>Green</span><span class="why">No problems found</span></td><td><span class="pill">Contacted</span></td><td class="na">Call · Mon</td>
+      <td class="acts"><span class="ic">☎</span><span class="ic">💬</span><span class="ic">✉</span><span class="ic">⋯</span></td></tr>
+  </tbody>
+</table>
+<p class="muted">⋯ on a row: Open lead · Call script · Website check link · AI check (secondary) · Google Maps · Remove from my leads. Admin-only tools (Enrich, Find socials/emails, Set product/trade, Fix town, Reset, Export CSV) live under bulk “More ▾”.</p>
+<div class="mock">MOCKUP — sample data</div>
+</body>
+</html>

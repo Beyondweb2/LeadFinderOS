@@ -769,12 +769,14 @@ const noDraft = (reason: NeedsYouReason, read: string, move: MoveId = 'unsure'):
 /** The topics whose answer carries a price, a term or the guarantee. */
 const PRICE_FAMILY: ReadonlySet<FactTopic> = new Set<FactTopic>(['price', 'term', 'cancel', 'monthly_start', 'after_term', 'guarantee']);
 /** Words that make a reply a price / guarantee / sign-up answer, wherever the plan carries them. */
-const OFFER_WORDS = /£|\bmoney\s+back\b|\bguarantee|\bsign[\s-]?up\b|\bpayments?\b|\ba\s+month\b/i;
+/** ⛔ 2026-12-11: the v8 promise words ("you don't pay a penny", "everything you've paid") count too: the guarantee no longer
+ *  says "money back", and an Australian lead must never get it. */
+const OFFER_WORDS = /£|\bmoney\s+back\b|\bguarantee|\bpay\s+a\s+penny\b|\beverything\s+you'?ve\s+paid\b|\bsign[\s-]?up\b|\bpayments?\b|\ba\s+month\b/i;
 /** ⛔ PROSPECT-ONLY (Australia, prospectOnly.ts; Paul 2026-10-23): a plan that would say a price, the guarantee or a sign-up
  *  is Needs you with NO draft; any other plan may not state a price. Judged on what the plan would SAY (its guide, its
  *  fixed text, its points) and its topic, never on a list of intents, so a new price line is caught too. */
 /** The same words less "sign up", for a LeadFinderOS-style campaign (prospectOnly.ts prospectOnlyLiftedFor). */
-const OFFER_WORDS_LIFTED = /£|\bmoney\s+back\b|\bguarantee|\bpayments?\b|\ba\s+month\b/i;
+const OFFER_WORDS_LIFTED = /£|\bmoney\s+back\b|\bguarantee|\bpay\s+a\s+penny\b|\beverything\s+you'?ve\s+paid\b|\bpayments?\b|\ba\s+month\b/i;
 export function prospectOnlyPlan(p: MovePlan, e: Pick<MoveEvidence, 'prospectOnly'> & Partial<Pick<MoveEvidence, 'prospectOnlyLifted'>>): MovePlan {
   if (!e.prospectOnly) return p;
   const says = [p.guide ?? '', p.fixedText ?? '', ...p.points].join(' ');

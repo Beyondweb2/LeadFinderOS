@@ -15,6 +15,7 @@
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
 
 import { articleTrade } from './templateVars.ts';
+import { FINDABLE_DELIVERY_GUARANTEE } from './findableOffer.ts';
 
 /** The price line's value until Paul changes it (Admin: the Send more info dialog, "Price line"). */
 export const DEFAULT_MORE_INFO_PRICE_LINE = '£99 a month for 12 months (or £999 up front)';
@@ -67,6 +68,17 @@ export function moreInfoSmsCompetitorLine(named: NamedFacts): string {
   return named.kind === 'some' ? 'AI mentions you sometimes, but mostly recommends your competitors.' : 'AI recommends your competitors right now.';
 }
 
+/* ⛔ THE OFFER (Paul, 2026-12-11, agreement v8): security first, AI visibility only as a free extra (never a promise), and the
+   promise is FINDABLE_DELIVERY_GUARANTEE word for word. The old "we improve your AI visibility or you get your money back" is
+   v5 to v7.1 wording and must never reach a new prospect. */
+export const MORE_INFO_OFFER_LINES: readonly string[] = [
+  'We build you a new secure website with no WordPress or plugins to patch',
+  'Every page is checked before it reaches your visitors',
+  "It isn't on Amazon, Google or Microsoft's cloud",
+  'We reply to your reviews for you, so your business looks active and looked after',
+  'Free extra: we build it so AI tools like ChatGPT can read it (we can\'t promise AI will name you)',
+];
+
 export function moreInfoEmailSubject(v: Pick<MoreInfoVars, 'businessName'>): string {
   return `${v.businessName}: the info you asked for`;
 }
@@ -79,16 +91,13 @@ export function moreInfoEmailBody(v: MoreInfoVars): string {
     '',
     moreInfoCompetitorLine(v.trade, v.named),
     '',
-    "Here's what we do about it:",
+    "Here's what we do:",
     '',
-    '- We find the questions your customers ask AI that you can actually win, then build your site to answer them, so AI understands who you are, what you do and where you work',
-    '- We can work with the design you already have, or make you a new, improved one at no extra cost',
-    '- We get your details right on the directories and listings AI checks',
-    '- We reply to your reviews for you, so your business looks active and looked after',
+    ...MORE_INFO_OFFER_LINES.map((l) => `- ${l}`),
     '',
     `It's ${v.priceLine}.`,
     '',
-    "We improve your AI visibility or you get your money back. We measure 20 searches your customers make when you join, then again at 4 weeks, and if you're not named more we refund everything you've paid.",
+    FINDABLE_DELIVERY_GUARANTEE,
     '',
     `Any questions, just reply to this email, or have a look at ${MORE_INFO_SITE_BARE}`,
     '',
@@ -103,9 +112,9 @@ export function moreInfoSmsBody(v: MoreInfoVars): string {
   return [
     `Hi ${v.businessName}, here's your AI report: ${v.reportLink}`,
     '',
-    `${moreInfoSmsCompetitorLine(v.named)} We fix what it reads so you get named.`,
+    `${moreInfoSmsCompetitorLine(v.named)} We build you a new secure site: no WordPress or plugins to patch, every page checked before it reaches visitors, not on Amazon, Google or Microsoft's cloud. Free extra: AI tools like ChatGPT can read it.`,
     '',
-    `${v.priceLine}, money back if your AI visibility doesn't improve.`,
+    `${v.priceLine}. ${FINDABLE_DELIVERY_GUARANTEE}`,
     '',
     MORE_INFO_SITE_BARE,
     `${v.senderName}, Findable`,

@@ -159,7 +159,7 @@ console.log('── 3. NO FALSE GUARANTEE ──');
   ok(/Never promise a ranking, a recommendation, that AI will name them/.test(g.caution) && /hacked/.test(g.caution), 'and the rep is told what never to promise (rankings, AI naming them, a site that can never be hacked)');
   // 2026-10-06 (sales-team-today, Paul): the objection is now "Can you guarantee I'll show up?".
   const appear = buildColdCallPlaybook(base()).objections.find((o) => o.objection === "Can you guarantee I'll show up?")?.answer ?? '';
-  ok(/^No one can promise AI will name you/.test(appear) && /the measurement/.test(appear) && /you get your money back\.$/.test(appear), '"Can you guarantee I\'ll show up?" — nobody can promise a placement; the measurement or the money back, with no hedge after it');
+  ok(/^No one can promise AI will name you/.test(appear) && /live within 10 days of you giving us access to your domain/.test(appear) && /you don't pay a penny\.$/.test(appear) && !/money back|number hasn't gone up/.test(appear), '"Can you guarantee I\'ll show up?" — nobody can promise a placement; the v8 website promise (2026-12-11), never the AI money-back, with no hedge after it');
 }
 
 console.log('── 4. WHO IS CALLING COMES FIRST ──');

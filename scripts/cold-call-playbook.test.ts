@@ -283,8 +283,8 @@ console.log('── 10. OFFER AND CLAIMS ──');
     '"Can you just improve my current website?": not offered — a new website, and they keep their web address');
   ok(/^There are two plans\./.test(ans('Why pay monthly?')) && ans('Why pay monthly?').includes(plansSpoken()) && ans('Why pay monthly?').includes(threeWaysSpoken()) && /On Essential only the way you pay changes/.test(ans('Why pay monthly?')),
     '"Why pay monthly?": two plans, Complete first, then Essential\'s three ways to pay (from the constants)');
-  ok(/^No one can promise AI will name you/.test(ans("Can you guarantee I'll show up?")) && /the measurement/.test(ans("Can you guarantee I'll show up?")) && /you get your money back\.$/.test(ans("Can you guarantee I'll show up?")),
-    '"Can you guarantee …?": nobody can promise a placement; the measurement or their money back');
+  ok(/^No one can promise AI will name you/.test(ans("Can you guarantee I'll show up?")) && /live within 10 days/.test(ans("Can you guarantee I'll show up?")) && /you don't pay a penny\.$/.test(ans("Can you guarantee I'll show up?")),
+    '"Can you guarantee …?": nobody can promise a placement; the v8 website promise (2026-12-11)');
 }
 
 console.log('── 11. OPENING THE PLAYBOOK TRIGGERS NOTHING ──');

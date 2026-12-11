@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOCKUP — Website check for Example Driving School | Findable</title>
+<!-- Mockup only (docs/audits/v1-ux-audit-2026-12-11.md, section 2). Sample business, sample findings.
+     Facts and figures come only from "Why your new website runs on ICP.pdf" and "Findable callers guide.pdf" (Dec 2026). -->
+<style>
+  :root{--red:#c62828;--amber:#b26a00;--green:#2e7d32;--ink:#1a1d23;--muted:#5d6470;--line:#e6e8ec;--bg:#f6f7f9;--gold:#c9a227}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  .wrap{max-width:860px;margin:0 auto;padding:0 20px 48px}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding:18px 0;color:var(--muted);font-size:14px}
+  header.top b{color:var(--ink);font-size:18px}
+  .bar{background:var(--red);color:#fff;border-radius:14px;padding:22px 26px;display:flex;gap:18px;align-items:center}
+  .bar .lvl{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;background:rgba(255,255,255,.18);padding:4px 10px;border-radius:99px;white-space:nowrap}
+  .bar h1{margin:0;font-size:26px;line-height:1.2}
+  .bar p{margin:4px 0 0;opacity:.9;font-size:15px}
+  section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-top:16px}
+  h2{font-size:19px;margin:0 0 12px}
+  .finding{display:flex;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+  .finding:first-of-type{border-top:0}
+  .dot{flex:0 0 12px;height:12px;border-radius:50%;margin-top:6px}
+  .dot.r{background:var(--red)}.dot.a{background:var(--amber)}
+  .finding b{display:block}
+  .finding span{color:var(--muted);font-size:14px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .stat{border-top:4px solid var(--red);background:#fafafa;border-radius:10px;padding:14px}
+  .stat .n{font-size:26px;font-weight:800}
+  .stat .t{font-size:13.5px;color:var(--muted)}
+  .src{font-size:12px;color:var(--muted);margin-top:10px}
+  .fix{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .fix div{background:#f3f7f3;border-radius:10px;padding:14px}
+  .fix b{display:block;margin-bottom:4px}
+  .fix span{font-size:14px;color:var(--muted)}
+  .honest{font-size:14px;color:var(--muted);border-left:3px solid var(--line);padding-left:12px;margin-top:14px}
+  .promise{background:var(--ink);color:#fff;border-radius:14px;padding:22px 26px;margin-top:16px}
+  .promise h2{color:var(--gold)}
+  .promise p{font-size:19px;margin:0}
+  .small{font-size:13px;color:var(--muted)}
+  .extra{display:flex;gap:12px;align-items:flex-start}
+  .tag{font-size:12px;font-weight:700;background:#eef1f6;border-radius:99px;padding:3px 9px;color:var(--muted);white-space:nowrap}
+  .cta{display:flex;gap:12px;margin-top:16px}
+  .btn{flex:1;text-align:center;padding:15px;border-radius:12px;font-weight:700;text-decoration:none}
+  .btn.wa{background:#1f9d55;color:#fff}.btn.ghost{border:1px solid var(--line);background:#fff;color:var(--ink)}
+  .mock{position:fixed;right:12px;bottom:12px;background:#ffeb3b;font:700 12px system-ui;padding:6px 10px;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><b>Findable.</b><span>Website check · 11 December 2026</span></header>
+
+  <div class="bar">
+    <span class="lvl">High risk</span>
+    <div>
+      <h1>We found 3 problems on exampledrivingschool.co.uk</h1>
+      <p>Checked from the outside, the way a customer's browser sees it. Nothing was changed on your site.</p>
+    </div>
+  </div>
+
+  <section>
+    <h2>What we found</h2>
+    <div class="finding"><i class="dot r"></i><div><b>Browsers show a "Not secure" warning</b><span>The security certificate expired on 2 December. Customers see a warning page before your site.</span></div></div>
+    <div class="finding"><i class="dot r"></i><div><b>An out-of-date WordPress add-on (plugin)</b><span>Your booking plugin is two versions behind. Older versions have publicly known flaws.</span></div></div>
+    <div class="finding"><i class="dot a"></i><div><b>WordPress core is out of date</b><span>Not broken today, but exposed. Updates close known gaps.</span></div></div>
+    <p class="small">We only list what the scan found. We don't guess.</p>
+  </section>
+
+  <section>
+    <h2>Why it matters</h2>
+    <div class="stats">
+      <div class="stat"><div class="n">11,334</div><div class="t">new WordPress security flaws in 2025, up 42%. 91% were in plugins.</div></div>
+      <div class="stat"><div class="n">24 hours</div><div class="t">About half of the most serious WordPress flaws were attacked within a day of going public.</div></div>
+      <div class="stat"><div class="n">4 in 10</div><div class="t">UK micro businesses spotted a cyber breach or attack in the past year.</div></div>
+    </div>
+    <p class="src">Sources: Patchstack, State of WordPress Security in 2026 (Feb 2026, security-vendor data); UK Government Cyber Security Breaches Survey 2025/26 (Apr 2026).</p>
+  </section>
+
+  <section>
+    <h2>How we fix it</h2>
+    <div class="fix">
+      <div><b>Nothing to patch</b><span>We rebuild your site without WordPress or plugins, so the most common way small sites get broken into isn't there.</span></div>
+      <div><b>Every page is checked</b><span>The network signs each page it serves and that signature is checked before it reaches your visitor.</span></div>
+      <div><b>No single server, no big cloud</b><span>Your site runs across many machines in independent data centres, not on Amazon, Google or Microsoft's cloud.</span></div>
+      <div><b>Still does the everyday jobs</b><span>Your contact form still works. Phone and WhatsApp buttons stay as they are.</span></div>
+    </div>
+    <p class="honest">An honest note: no website anywhere is "unhackable", and we'll never claim yours is. What we do is remove the weak spots that most often take small business sites down or get them broken into.</p>
+  </section>
+
+  <div class="promise">
+    <h2>Our promise</h2>
+    <p>Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.</p>
+  </div>
+
+  <section>
+    <div class="extra">
+      <span class="tag">Free extra</span>
+      <div><b>Built so AI tools like ChatGPT can read it</b>
+      <span class="small">When we ran 3 customer questions, ChatGPT and Gemini named 6 other driving schools and not you. That's evidence, not a promise: we never promise AI or Google rankings.</span></div>
+    </div>
+  </section>
+
+  <div class="cta">
+    <a class="btn wa" href="#">Free 10-minute call on WhatsApp</a>
+    <a class="btn ghost" href="#">How the secure network works (PDF)</a>
+  </div>
+  <p class="small" style="margin-top:18px">Findable · findable.live · Questions? Talk to Paul.</p>
+</div>
+<div class="mock">MOCKUP — sample data</div>
+</body>
+</html>

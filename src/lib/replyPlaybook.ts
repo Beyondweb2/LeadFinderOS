@@ -96,10 +96,10 @@ export const PLAYBOOK: Record<PlaybookIntent, PlaybookEntry> = {
   /* ⛔ THE ONLY PAST-WORK WORDS (Paul, 2026-10-21): reviews, feedback and the one site we built. No numbers, no client names,
      no percentages, no "100%", no result claim. It offers their report (EXAMPLES_NO_AUDIT when there is none). */
   examples: { factual: true, fixed: true, linkOk: true, line: `${PROOF_WORDS} Happy to talk you through it on a call. Want me to send over the report I did for you too?` },
-  definitely: { factual: true, allowPrice: true, line: `I can't promise ai will recommend you, nobody honestly can. What I do promise is we improve ai visibility or you get your ${P1} back.` },
+  definitely: { factual: true, allowPrice: true, line: `I can't promise ai will recommend you, nobody honestly can. What I do promise is this: ${GUARANTEE_LOWER}` },
   own_site: { factual: true, allowPrice: true, line: `You always own your domain, and you own the site after the final payment. If you want, I can keep hosting it after that for ${gbp(FINDABLE_CONTINUING_GBP)} a month.` },
   not_now: { line: "No problem. When would be a better time? I'll check back then." },
-  too_expensive: { factual: true, allowPrice: true, line: `Fair. It's ${P1} to start and you get it back if we don't improve things, so the risk is small. Want a quick call so I can show you what I found first?` },
+  too_expensive: { factual: true, allowPrice: true, line: `Fair. It's ${P1} to start, and if your new site isn't live within 10 days of you giving us access to your domain, you get back everything you've paid, so the risk is small. Want a quick call so I can show you what I found first?` },
   think_about_it: { line: "Of course. Want me to send a voice note so you've got the details in front of you?" },
   /* The "not you" words only under the one-third rule (replyMove picks the soft line otherwise). */
   dont_need: { line: 'Good problem to have. I only got in touch because AI named your competitors and not you. Want a voice note so you can see for yourself?' },

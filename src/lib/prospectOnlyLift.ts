@@ -16,4 +16,4 @@ export function prospectOnlyLiftedFor(campaign: { report_style?: string | null }
 }
 
 /** The words a reply to an Australian lead may never say, even in a lifted campaign: a price, the guarantee or a Findable link. */
-export const AU_ALWAYS_REFUSED_WORDS = /(£|\$\s?\d|\bprice|\bpricing|\bcost|\bguarantee|money.?back|refund|checkout|findable\.live|\/start\b)/i;
+export const AU_ALWAYS_REFUSED_WORDS = /(£|\$\s?\d|\bprice|\bpricing|\bcost|\bguarantee|money.?back|refund|pay\s+a\s+penny|everything\s+you'?ve\s+paid|checkout|findable\.live|\/start\b)/i;

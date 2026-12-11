@@ -74,6 +74,7 @@ console.log('4. prospect-only lifted for replies in the Web devs / agencies camp
   const close = 'Here it is, your town is ready, free 7 days: leadfinderos.com/?ref=wa-town';
   ok(!AU_ALWAYS_REFUSED_WORDS.test(close) && !AU_ALWAYS_REFUSED_WORDS.test('Sign up at leadfinderos.com and join free'), 'the leadfinderos.com link and "sign up" are allowed');
   ok(['It is £99 a month', 'Only $49', 'our price is', 'money back guarantee', 'findable.live/agree/x', 'go to checkout'].every((t) => AU_ALWAYS_REFUSED_WORDS.test(t)), 'a price, the guarantee and a Findable link never');
+  ok(["or you don't pay a penny", "you get back everything you've paid"].every((t) => AU_ALWAYS_REFUSED_WORDS.test(t)), 'the v8 promise words are refused too (2026-12-11: the guarantee no longer says "money back")');
   const plan = { move: 'answer', guide: 'Tell them to sign up free at leadfinderos.com', fixedText: null, points: [], autoDraft: true } as never;
   ok((prospectOnlyPlan(plan, { prospectOnly: true }) as { noDraft?: boolean }).noDraft === true, 'every other campaign: a sign-up draft is still Needs you');
   ok((prospectOnlyPlan(plan, { prospectOnly: true, prospectOnlyLifted: true }) as { noDraft?: boolean; allowPrice?: boolean }).noDraft !== true, 'web devs: the sign-up draft stays a draft');
