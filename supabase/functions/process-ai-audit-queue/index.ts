@@ -108,8 +108,8 @@ const CAP_USD = AUDIT_RUN_CAP_USD; // per-RUN Apify cost ceiling (this audit run
      · per DAY     POOL_DAILY_CAP_USD — a rolling-24h ceiling PER BUDGET POOL, per user: prospecting $12 (the old
                    "$12" — it is now only the prospecting pool), the guarantee (baseline, remeasure) and other
                    client work each their own, so a day of prospecting can never refuse a paying client;
-     · per MONTH   APIFY_RESERVE_PCT — prospecting pauses at 85% of the Apify cap, client work keeps going to its own
-                   reserve, baselines to 100% (at the cap itself every audit AND every SEO scan stops).
+     · per MONTH   none of ours since 2026-12-13 — every pool uses the whole Apify cap; Apify itself refuses at it
+                   (every audit AND every SEO scan stops, and "Apify is refusing our requests" is raised).
    These are ceilings this app enforces on ITSELF; none says anything about the shared Apify account's balance,
    which is what actually took the audit engine down for five hours (visible only in the Apify dashboard).
    History kept short: $8 → $12 on 2026-07-30 (a tripped cap leaves a part-drained audit, which is worse than the
@@ -1021,9 +1021,8 @@ Deno.serve(async (req) => {
       // actor run started. noCacheWrite: a cached start-marker would replay a dead runId on retry.
       async function startRow(row: Row): Promise<boolean> {
         const audit = await getAudit(row.audit_id);
-        /* ⛔ THE APIFY RESERVE (src/lib/auditBudget.ts). Prospecting and client work stop starting
-           before Apify's monthly cap so the last slice is kept for baselines and re-measures. A
-           missing reading never refuses. Terminal like the pool cap: the row is refused, not spent. */
+        /* The old Apify reserve check (src/lib/auditBudget.ts). Since 2026-12-13 budgetDecision never refuses on the
+           Apify reading, so this branch cannot fire; kept as the one place a future monthly rule would plug in. */
         const reserve = budgetDecision({ pool: audit.pool, poolSpentUsd: 0, estCostUsd: 0, apify: apifyNow, capUsd: Number.POSITIVE_INFINITY });
         if (!reserve.allowed && reserve.reason === "apify_reserve") {
           cappedRuns.add(row.run_id);

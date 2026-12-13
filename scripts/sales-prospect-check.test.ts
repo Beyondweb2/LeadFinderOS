@@ -313,10 +313,10 @@ console.log('── budget: per-rep allowance, prospecting pool, guarantee untou
   await run(wp, A, [lp.id]);
   ok(itemFor(wp, lp.id).reason === 'budget_used' && wp.calls.start.length === 0 && wp.calls.guard.length === 0, 'the prospecting pool at its cap → refused before any spend (plain sentence)');
   const wr = world();
-  wr.cfg.pool = { poolSpentUsd: 0, apify: { usedUsd: APIFY_RESERVE_PCT.prospecting + 1, capUsd: 100 } };
+  wr.cfg.pool = { poolSpentUsd: 0, apify: { usedUsd: 90.5, capUsd: 100 } };
   const lr = addLead(wr);
   await run(wr, A, [lr.id]);
-  ok(itemFor(wr, lr.id).reason === 'monthly_limit' && wr.calls.start.length === 0, 'Apify above the prospecting reserve → refused as the MONTHLY limit (headroom kept for baselines and re-measures; 2026-11-16 its own reason)');
+  ok(itemFor(wr, lr.id).reason !== 'monthly_limit' && wr.calls.start.length > 0 && APIFY_RESERVE_PCT.prospecting === 100, 'Apify at 90.5% → the check still starts (no reserve since 2026-12-13; Aspire, 13 Dec)');
   const wu = world();
   wu.cfg.pool = null;
   const lu = addLead(wu);

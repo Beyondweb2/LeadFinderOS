@@ -80,7 +80,7 @@ console.log("── ⛔ caps unchanged ──");
 ok(AUDIT_RUN_CAP_USD === 1, "per-run cap is still $1");
 ok(AUDIT_BULK_JOB_MAX_LEADS === 100, "leads per job is still 100");
 ok(POOL_DAILY_CAP_USD.prospecting === 12, "rolling prospecting pool is still $12");
-ok(APIFY_RESERVE_PCT.prospecting === 85, "the Apify reserve is still 85%");
+ok(APIFY_RESERVE_PCT.prospecting === 100, "no Apify reserve: the whole monthly cap (2026-12-13)");
 
 if (f) { console.log(`\n${f} FAILED`); process.exit(1); }
 console.log("\nALL PASS");

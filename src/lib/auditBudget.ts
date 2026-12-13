@@ -14,10 +14,12 @@
      client      — measurement, discovery, weekly_check. Paid-client work that is not the guarantee.
      prospecting — everything else: hook audits, free checks, market scans, and ANY unknown or missing
                    purpose (absent means the most restricted pool — CLAUDE.md §4).
-   ⛔ THE APIFY RESERVE. Apify stops serving every actor at 100% of the monthly cap, together. So the
-   pools that are not the guarantee stop EARLY — prospecting at APIFY_RESERVE_PCT.prospecting, client
-   work at APIFY_RESERVE_PCT.client — leaving the last slice of the month for baselines and re-measures.
-   The percentage is recomputed from used / cap, never read from a stored usage_pct (CLAUDE.md §4).
+   ⛔ NO APIFY RESERVE ANY MORE (Paul, 2026-12-13, fix/apify-no-reserve). Until then prospecting stopped at
+   85% of the Apify monthly cap and client work at 95%, "keeping the last slice for baselines". On 13 Dec at
+   22:24 that stopped Aspire Hairdressing's free check with Apify at 90.5% and $4.75 unspent — Apify had
+   refused nothing. Every pool now uses the FULL monthly limit: Apify itself is the only monthly stop, and
+   "Apify is refusing our requests" is raised only when Apify really refuses (HTTP 402/403, auditAlerts.ts).
+   budgetDecision never refuses on the Apify reading; APIFY_RESERVE_PCT stays (all 100) for the words.
 
    ⛔ PRIMITIVES FOR SESSION 7 (sales "Run AI audit"). budgetDecision takes an optional per-rep
    allowance ({ spentUsd, capUsd }); the caller works out a rep's spend from its own actor stamps. This
@@ -53,12 +55,12 @@ export const POOL_DAILY_CAP_USD: Record<BudgetPool, number> = {
   prospecting: 12,
 };
 
-/* Apify monthly usage (percent of the account's cap) at which a pool stops starting new work. The
-   guarantee runs to the cap itself. */
+/* Apify monthly usage (percent of the account's cap) a pool may use: the whole cap, for every pool (2026-12-13).
+   Apify itself stops at 100%; nothing here stops earlier. */
 export const APIFY_RESERVE_PCT: Record<BudgetPool, number> = {
   guarantee: 100,
-  client: 95,
-  prospecting: 85,
+  client: 100,
+  prospecting: 100,
 };
 
 /** What a rep sees when prospecting is refused (master plan, WS-7 design). */
@@ -106,13 +108,9 @@ export function budgetDecision(i: {
   const est = Math.max(0, Number(i.estCostUsd) || 0);
   const pct = apifyUsedPct(i.apify);
   const base = { pool: i.pool, spentUsd, capUsd, apifyPct: pct };
-  if (pct != null && pct >= APIFY_RESERVE_PCT[i.pool]) {
-    return {
-      ...base, allowed: false, reason: 'apify_reserve',
-      message: i.pool === 'prospecting' ? PROSPECTING_REFUSAL_MESSAGE
-        : `Apify is at ${pct}% of its monthly cap; the rest is kept for client baselines and re-measures.`,
-    };
-  }
+  /* ⛔ The Apify reading never refuses (2026-12-13): Apify enforces its own monthly limit, and a 15-minute-old
+     snapshot must not block work after Paul raises the limit. 'apify_reserve' stays a known reason only so
+     rows refused before this change still read as "capped". */
   if (spentUsd + est > capUsd) {
     return {
       ...base, allowed: false, reason: 'pool_cap',

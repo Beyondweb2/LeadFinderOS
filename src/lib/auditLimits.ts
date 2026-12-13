@@ -6,8 +6,8 @@
      per run     AUDIT_RUN_CAP_USD            process-ai-audit-queue stops a run past it
      per day     POOL_DAILY_CAP_USD.prospecting  rolling 24 h, per user (auditBudget.ts)
      per press   AUDIT_BULK_JOB_MAX_LEADS     bulk-jobs refuses a larger job
-     per month   APIFY_RESERVE_PCT.prospecting   prospecting pauses at this % of the Apify monthly cap;
-                 client work keeps going to its own reserve, baselines to 100%
+     per month   APIFY_RESERVE_PCT.prospecting   100 since 2026-12-13: every pool uses the whole Apify monthly cap;
+                 Apify itself is the only monthly stop
 
    ⛔ NAMED CONSTANTS, never a figure in prose. The edge functions import these; so does the dialog.
    Pure. IMPORTED BY EDGE FUNCTIONS: relative .ts imports only.
@@ -36,8 +36,8 @@ export const AUDIT_BULK_JOB_MAX_LEADS = 100;
 
 const usd = (n: number): string => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 
-/** Apify headroom left for PROSPECTING this cycle: up to the reserve line, not the whole cap — the last slice of
- *  the month is kept for client baselines and re-measures. Null when either figure is unknown. */
+/** Apify headroom left for PROSPECTING this cycle: the whole monthly cap (no reserve since 2026-12-13). Null when either
+ *  figure is unknown. */
 export function prospectingRemainingUsd(
   usage: { monthlyUsageUsd?: number | null; maxMonthlyUsageUsd?: number | null } | null | undefined,
 ): number | null {
@@ -50,5 +50,5 @@ export function prospectingRemainingUsd(
 /** The one sentence the bulk-audit dialog shows, built from the constants above. */
 export function auditLimitsSentence(): string {
   return `Limits: up to ${usd(AUDIT_RUN_CAP_USD)} of checking per audit, ${usd(POOL_DAILY_CAP_USD.prospecting)} a day across prospecting audits, `
-    + `${AUDIT_BULK_JOB_MAX_LEADS} leads per run, and prospecting pauses once Apify reaches ${APIFY_RESERVE_PCT.prospecting}% of its monthly cap.`;
+    + `${AUDIT_BULK_JOB_MAX_LEADS} leads per run, and checks stop only when Apify reaches ${APIFY_RESERVE_PCT.prospecting}% of its monthly cap.`;
 }

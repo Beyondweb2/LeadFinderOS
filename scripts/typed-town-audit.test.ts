@@ -74,8 +74,8 @@ const s = auditLimitsSentence();
 ok(s.includes(`${AUDIT_BULK_JOB_MAX_LEADS} leads`) && s.includes(`${APIFY_RESERVE_PCT.prospecting}%`) && s.includes(`$${POOL_DAILY_CAP_USD.prospecting}`) && s.includes(`$${AUDIT_RUN_CAP_USD}`),
   "the sentence names the run cap, the daily pool, the job size and the reserve from their constants");
 const rem = prospectingRemainingUsd({ monthlyUsageUsd: 33.64, maxMonthlyUsageUsd: 40 });
-ok(rem !== null && rem >= 0 && rem < 0.4, "prospecting headroom stops at the reserve line, not the whole cap");
-ok(prospectingRemainingUsd({ monthlyUsageUsd: 39, maxMonthlyUsageUsd: 40 }) === 0 && prospectingRemainingUsd(null) === null, "never negative; unknown stays unknown");
+ok(rem !== null && Math.abs(rem - 6.36) < 0.001, "prospecting headroom is the whole cap (no reserve since 2026-12-13)");
+ok(prospectingRemainingUsd({ monthlyUsageUsd: 41, maxMonthlyUsageUsd: 40 }) === 0 && prospectingRemainingUsd(null) === null, "never negative; unknown stays unknown");
 const dialog = readFileSync("src/components/OutreachTable.tsx", "utf8");
 ok(!/\$3\/audit|\$15\/day/.test(dialog), "the stale '$3/audit + $15/day' wording is gone");
 ok(/auditLimitsSentence\(\)/.test(dialog) && /POOL_DAILY_CAP_USD\.prospecting/.test(dialog) && /AUDIT_BULK_JOB_MAX_LEADS/.test(dialog), "the dialog reads the constants");

@@ -246,7 +246,7 @@ console.log('\n── 8. PROSPECTING SPEND CANNOT BLOCK A BASELINE ──');
   const pro = budgetDecision({ pool: 'prospecting', poolSpentUsd: 12, estCostUsd: 0.05, apify });
   const gua = budgetDecision({ pool: 'guarantee', poolSpentUsd: 0, estCostUsd: 0.25, apify });
   ok(!pro.allowed && gua.allowed, 'prospecting exhausted AND Apify at 90% → prospecting refused, the baseline still runs');
-  ok(!budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.05, apify: { usedUsd: 86, capUsd: 100 } }).allowed, 'prospecting stops at its Apify reserve, leaving the rest of the month for guarantee work');
+  ok(budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.05, apify: { usedUsd: 99, capUsd: 100 } }).allowed, 'no Apify reserve (2026-12-13): prospecting uses the whole monthly cap; only its own daily pool refuses it');
 }
 
 console.log('\n── 9. APPROVED SERVICE TRUTH → BASELINE QUESTIONS ──');

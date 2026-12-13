@@ -57,7 +57,7 @@ function internalHeadersFor(keys: any): Record<string, string> {
      · per run     AUDIT_RUN_CAP_USD ($1) — a run past it stops starting questions;
      · per day     POOL_DAILY_CAP_USD.prospecting ($12 rolling 24 h, per user) — its OWN pool; baselines and client work
                    have theirs, so a day of prospecting cannot refuse a paying client;
-     · per month   APIFY_RESERVE_PCT.prospecting (85% of the Apify cap) — prospecting pauses there, client work goes on.
+     · per month   the Apify cap itself (no reserve since 2026-12-13) — Apify refuses there, for every pool.
    Over-ceiling rows are pushed back to pending with nothing spent, so a bigger job only drains slower.
    A hook audit runs NO site scan and asks its questions ONE AT A TIME, stopping at the first answer that does not name
    the lead (2026-10-15), so the dearest shape this job can take is 5 questions on every lead: 100 leads is at most

@@ -198,7 +198,8 @@ Deno.serve(async (req) => {
       const cap = Number(usage?.max_monthly_usage_usd ?? NaN);
       const blind = !!usageErr || !usage || !Number.isFinite(used) || !Number.isFinite(cap) || cap <= 0;
       const pct = blind ? 1 : used / cap;
-      if (blind || pct >= USAGE_CRITICAL_PCT) {
+      /* The whole monthly limit (2026-12-13): refused only at Apify's own cap, not at USAGE_CRITICAL_PCT. */
+      if (blind || pct >= 1) {
         const line = blind ? "Refused: the Apify spend snapshot is unreadable, so the headroom is unknown. Nothing was spent."
           : `Refused: Apify is at ${(pct * 100).toFixed(1)}% of its monthly cap ($${used.toFixed(2)} of $${cap.toFixed(2)}). Audits share this account.`;
         await service.from("lead_directory_presence_runs").insert({ lead_id: leadId, user_id: lead.user_id, requested_by: actorId, status: "refused_cap", searched: false, error: line, finished_at: new Date().toISOString() });

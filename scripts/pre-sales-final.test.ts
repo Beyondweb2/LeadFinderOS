@@ -198,7 +198,7 @@ console.log('── 3. 6/6: bulk result → call screen (WS-5) → status untouc
 console.log('── 4. budget pools: prospecting never draws on guarantee / client capacity ──');
 {
   ok(POOL_DAILY_CAP_USD.guarantee === 10 && POOL_DAILY_CAP_USD.client === 8 && POOL_DAILY_CAP_USD.prospecting === 12, 'the launch pools: guarantee $10/day, other client work $8/day, prospecting $12/day');
-  ok(APIFY_RESERVE_PCT.prospecting === 85 && APIFY_RESERVE_PCT.client === 95 && APIFY_RESERVE_PCT.guarantee >= 100, `Apify reserve: prospecting stops at 85%, client at 95%, guarantee runs to Apify's own cap (${APIFY_RESERVE_PCT.guarantee})`);
+  ok(APIFY_RESERVE_PCT.prospecting === 100 && APIFY_RESERVE_PCT.client === 100 && APIFY_RESERVE_PCT.guarantee === 100, 'no Apify reserve (2026-12-13): every pool uses the whole monthly cap');
   ok(budgetPoolForPurpose('audit') === 'prospecting' && budgetPoolForPurpose(null) === 'prospecting', 'a bulk / single prospect check (audit_purpose audit) is the PROSPECTING pool');
   ok(budgetPoolForPurpose('baseline') === 'guarantee' && budgetPoolForPurpose('remeasure') === 'guarantee', 'baseline and re-measure are the GUARANTEE pool');
   ok(['measurement', 'discovery', 'weekly_check'].every((p) => budgetPoolForPurpose(p) === 'client'), 'full measure, Discovery, weekly check are the CLIENT pool');

@@ -38,7 +38,7 @@ const BUILD_ID = "weekly-visibility-2026-11-15-named-recheck";
 const FN = "weekly-visibility";
 const RUN_LEASE_SECONDS = 600;
 /** Refuse to start new checks when the Apify account is this full (directory-presence's rule). */
-const APIFY_CRITICAL_PCT = 90;
+const APIFY_CRITICAL_PCT = 100; // the whole monthly limit (Paul, 2026-12-13); was 90
 const RUN_DONE = new Set(["complete", "capped"]);
 
 // deno-lint-ignore no-explicit-any

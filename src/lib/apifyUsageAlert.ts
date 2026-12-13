@@ -4,12 +4,11 @@
    When the newest Apify usage reading (apify_account_usage, written by the audit queue every 15 minutes) passes
    APIFY_ALERT_PCT of the monthly limit, Paul gets ONE bell row + ONE email per Apify billing cycle (the bell row's
    dedupe key carries the cycle start). Written by the audit-watch job (supabase/functions/audit-watch).
-   Why 80: prospecting checks stop at APIFY_RESERVE_PCT.prospecting, so this is the warning before they do.
+   Why 80: Apify itself stops every check at 100% of the limit (we no longer stop earlier, 2026-12-13), so this is the
+   warning before it does.
 
    Pure. Reached by an edge function: relative imports with .ts.
    ════════════════════════════════════════════════════════════════════════════════════════════════ */
-import { APIFY_RESERVE_PCT } from './auditBudget.ts';
-
 export const APIFY_ALERT_PCT = 80;
 
 export interface ApifyUsageRow {
@@ -35,12 +34,11 @@ export function apifyUsageAlert(r: ApifyUsageRow | null | undefined) {
   const cycle = String(r.cycle_start ?? '').slice(0, 10) || String(r.captured_at).slice(0, 7);
   const resets = r.cycle_end ? ` It resets on ${String(r.cycle_end).slice(0, 10)}.` : '';
   const title = `Apify usage passed ${APIFY_ALERT_PCT}% of its monthly limit`;
-  const body = `$${used.toFixed(2)} of $${cap.toFixed(2)} used (${pct}%).${resets} Prospecting checks stop at ${APIFY_RESERVE_PCT.prospecting}%, client work at ${APIFY_RESERVE_PCT.client}%.`;
+  const body = `$${used.toFixed(2)} of $${cap.toFixed(2)} used (${pct}%).${resets} At 100% Apify stops every check.`;
   const lines = [
     `Apify has used $${used.toFixed(2)} of its $${cap.toFixed(2)} monthly limit (${pct}%).${resets}`,
     '',
-    `At ${APIFY_RESERVE_PCT.prospecting}% new prospecting checks stop (reps see "Monthly search limit reached, ask Paul to raise it").`,
-    `At ${APIFY_RESERVE_PCT.client}% client Discovery work stops; at ${APIFY_RESERVE_PCT.guarantee}% everything stops, baselines and re-measures included.`,
+    'Checks use the whole monthly limit. At 100% Apify refuses every check, baselines and re-measures included, and you get "Apify is refusing our requests".',
     '',
     'To keep checks running, raise the monthly limit in the Apify console (Billing → Limits). Nothing was changed automatically.',
     'You get this alert once per Apify billing cycle.',
