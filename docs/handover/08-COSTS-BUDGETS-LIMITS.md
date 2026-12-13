@@ -37,10 +37,15 @@ Audit spend is split by purpose so that a busy day of prospecting can never bloc
 | Pool | What it pays for (`audit_purpose`) | Daily cap (rolling 24 h) `POOL_DAILY_CAP_USD` | Stops at Apify % `APIFY_RESERVE_PCT` |
 |---|---|---|---|
 | **guarantee** | `baseline`, `remeasure` | **$10** | **100%** (runs to Apify's own cap) |
-| **client** (other client work) | `measurement`, `discovery`, `weekly_check` | **$8** | **95%** |
-| **prospecting** | everything else — hook audits, sales pre-call checks, free checks, missing purpose | **$12** | **85%** |
+| **client** (other client work) | `measurement`, `discovery`, `weekly_check` | **$8** | **100%** (was 95%) |
+| **prospecting** | everything else — hook audits, sales pre-call checks, free checks, missing purpose | **$12** | **100%** (was 85%) |
 
-- Refusal order: Apify reserve → pool cap → (for sales checks) the rep's allowance.
+- ⛔ **No Apify reserve since 2026-12-13 (Paul).** At 22:24 that night the 85% reserve refused Aspire Hairdressing's free
+  check with Apify at 90.5% ($45.25 of $50) and refusing nothing, and raised "Apify is refusing our requests". Every pool now
+  uses the whole monthly limit (read live from Apify `/v2/users/me/limits` every 15 min); Apify itself is the only monthly
+  stop, and the provider alert fires only on a real Apify refusal (HTTP 402/403). directory-presence and weekly-visibility
+  (were 90%) also run to 100%. The 80% usage email is the warning to raise the limit.
+- Refusal order: pool cap → (for sales checks) the rep's allowance.
 - Ledger: `enrichment_usage.budget_pool` (old rows with no pool count as prospecting). Per-run hard ceiling `CAP_USD = 1.0`
   in `process-ai-audit-queue`.
 - If the Apify reading is missing, the pools do not refuse on that ground; an unreadable POOL refuses (fail closed) for
