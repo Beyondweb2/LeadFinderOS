@@ -3990,9 +3990,8 @@ export function OutreachTable({
           {auditMonthlyVerdict.exceeds && (
             <p className="rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs">
               <span className="font-semibold">Over what prospecting can still use this month</span> — about
-              {' '}${(auditMonthlyVerdict.remainingUsd ?? 0).toFixed(2)} left before prospecting pauses at {APIFY_RESERVE_PCT.prospecting}% of
-              the Apify cap, this run is up to ~${auditBatchCost.totalUsd.toFixed(2)}. Past that, new audits are refused so the rest of the
-              month is kept for client work; at the account cap itself every audit AND every SEO scan stops.
+              {' '}${(auditMonthlyVerdict.remainingUsd ?? 0).toFixed(2)} left before the Apify monthly cap, this run is up to
+              ~${auditBatchCost.totalUsd.toFixed(2)}. At the cap Apify refuses every audit AND every SEO scan, client work included.
             </p>
           )}
           {/* ⚠️ AN UNREADABLE BUDGET SAYS SO. Rendering nothing would imply headroom nobody checked —

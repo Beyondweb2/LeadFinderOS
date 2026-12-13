@@ -76,7 +76,7 @@ ok(!exhausted.allowed && exhausted.reason === 'pool_cap' && /checking budget is 
 ok(budgetDecision({ pool: 'guarantee', poolSpentUsd: 0, estCostUsd: 0.0125 }).allowed, 'the guarantee pool is judged on its OWN spend');
 const apifyHigh = { usedUsd: 36, capUsd: 40 };   // 90%
 ok(apifyUsedPct(apifyHigh) === 90, 'the Apify percentage is recomputed from used / cap');
-ok(!budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.01, apify: apifyHigh }).allowed, `prospecting stops at the Apify reserve (${APIFY_RESERVE_PCT.prospecting}%)`);
+ok(APIFY_RESERVE_PCT.prospecting === 100 && budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.01, apify: apifyHigh }).allowed && budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.01, apify: { usedUsd: 40, capUsd: 40 } }).allowed, 'no Apify reserve (2026-12-13): prospecting uses the whole cap; Apify itself refuses at it');
 ok(budgetDecision({ pool: 'guarantee', poolSpentUsd: 0, estCostUsd: 0.01, apify: { usedUsd: 39.6, capUsd: 40 } }).allowed, 'the guarantee may still run at 99% of the Apify month');
 ok(budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.01, apify: { usedUsd: null, capUsd: null } }).allowed, 'an unknown Apify reading never refuses');
 ok(!budgetDecision({ pool: 'prospecting', poolSpentUsd: 0, estCostUsd: 0.5, repAllowance: { spentUsd: 1, capUsd: 1.2 } }).allowed, 'Session 7 primitive: a per-rep allowance refuses on its own');

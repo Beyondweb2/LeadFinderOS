@@ -149,7 +149,7 @@ console.log('\n── THE SPEND CEILINGS ARE UNCHANGED ──');
   ok(AUDIT_RUN_CAP_USD === 1, '$1 per run');
   ok(POOL_DAILY_CAP_USD.prospecting === 12, '$12 daily prospecting pool');
   ok(AUDIT_BULK_JOB_MAX_LEADS === 100, '100 leads per job');
-  ok(APIFY_RESERVE_PCT.prospecting === 85, '85% Apify reserve for prospecting');
+  ok(APIFY_RESERVE_PCT.prospecting === 100, 'no Apify reserve: prospecting uses the whole cap (2026-12-13)');
   const e = estimateBatchCost([{ id: 'a', website: 'https://a.co.uk' }], 3, { usdPerQuestion: 0.014 });
   ok(Math.abs(e.totalUsd - 3 * 0.014) < 1e-9, 'the estimate is questions only (a hook audit runs no scan)');
 }

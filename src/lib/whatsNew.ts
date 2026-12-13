@@ -24,6 +24,14 @@ export interface WhatsNewEntry { id: string; date: string; title: string; body: 
 export const WHATS_NEW_REPORT_FROM = '2026-10-01';
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  { id: '2026-12-13-apify-no-reserve', date: '2026-12-13', title: 'Checks now use the whole Apify monthly limit', audience: 'admin',
+    body: 'Free checks and prospecting audits no longer stop at 85% of the Apify monthly limit (client work no longer at 95%). They run until Apify itself refuses. "Apify is refusing our requests" now only arrives when Apify really refuses.',
+    report: {
+      added: [],
+      changed: ['Prospecting, free checks and client audits run up to 100% of the Apify monthly limit.', 'Directory search and weekly client checks no longer stop at 90%.', 'The "Apify is refusing our requests" alert fires only on a real Apify refusal, not on our own early stop.'],
+      removed: ['The 85% / 95% Apify reserve.'],
+      effect: 'Audits stop only when the Apify account is really out. Raise the limit in Apify when the 80% warning arrives.'
+    } },
   { id: '2026-12-11-more-info-v8-guarantee', date: '2026-12-11', title: 'Send more info and the call screen now say the 10-day website guarantee', audience: 'all',
     body: "The Send more info email and text, the call screen's \"What we offer\" list, the call objection answers and two reply drafts no longer promise \"we improve AI visibility or you get your money back\". They now lead with security (no WordPress or plugins to patch, every page checked before it reaches visitors, not on Amazon, Google or Microsoft's cloud) and say: \"Your new secure site is live within 10 days of you giving us access to your domain, with no browser warnings, or you don't pay a penny.\" AI visibility is mentioned only as a free extra.",
     report: {

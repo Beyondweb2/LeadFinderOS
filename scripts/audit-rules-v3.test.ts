@@ -109,6 +109,7 @@ ok(guaranteeIdentityFor(new Date(Date.parse(AUDIT_RULES_V3_FROM) + 1000).toISOSt
 ok(providerRefusal('batch 1: openai_http_429: {"error": {"message": "You have no credits remaining. Add credits"')?.provider === "OpenAI", "the 16 Nov OpenAI refusal is recognised");
 ok(providerRefusal("Apify start apify~google-search-scraper HTTP 402")?.provider === "Apify" && /402/.test(providerRefusal("Apify start apify~google-search-scraper HTTP 402")!.why), "the Apify out-of-credit refusal");
 ok(providerRefusal("Apify start apify~google-search-scraper HTTP 403")?.provider === "Apify", "the Apify limit refusal");
+ok(providerRefusal("apify_reserve") === null, "our own old reserve refusal is NOT 'Apify is refusing' (2026-12-13): the alert is for a real Apify refusal only");
 ok(providerRefusal("The signal has been aborted") === null && providerRefusal("model omitted 3 of 24 ids") === null && providerRefusal("openai_http_429: Rate limit reached for requests") === null, "an ordinary failure or a plain rate limit is not a credit refusal");
 ok(refusalsIn(["Apify start x HTTP 402", "Apify start y HTTP 402", "no credits remaining"]).length === 2, "one refusal per provider");
 const rowsQ = [

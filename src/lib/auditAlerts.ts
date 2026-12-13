@@ -32,7 +32,7 @@ export function providerRefusal(text: string | null | undefined): { provider: Al
   }
   if (/\bApify\b[^\n]*\bHTTP 402\b/i.test(t)) return { provider: 'Apify', why: 'Apify refused: out of credit (HTTP 402)' };
   if (/\bApify\b[^\n]*\bHTTP 403\b/i.test(t)) return { provider: 'Apify', why: 'Apify refused: account limit or access (HTTP 403)' };
-  if (/^apify_reserve$/.test(t.trim())) return { provider: 'Apify', why: 'Our Apify reserve is reached: audits are being held back' };
+  /* ⛔ Our own old "apify_reserve" refusal is NOT Apify refusing (2026-12-13): the alert is only for a real refusal. */
   return null;
 }
 
