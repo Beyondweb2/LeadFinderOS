@@ -59,8 +59,13 @@ export async function latestVersionsFor(html: string): Promise<SiteRiskLatest | 
 /* GOOGLE WEB RISK LOOKUP (2026-12-06, siteCompromise.ts): does Google show a warning on this domain? One GET to Google, never to the site.
    ⛔ OFF until the edge secret GOOGLE_WEB_RISK_API_KEY exists (Paul's to create) — without it this returns null = "not run", and nothing is said.
    Cost: Web Risk Lookup (uris.search) is free up to 100,000 calls a month, then $0.50 per 1,000 (cloud.google.com/web-risk/pricing).
-   One call per site check, cached 12 h per host, hard cap WEB_RISK_MAX_PER_INVOCATION per function run. The key goes in a header, never a URL. */
-const WEB_RISK_MAX_PER_INVOCATION = 120; // per minute
+   2026-12-15 (fix/site-risk-once-per-lead): a restart loop made ~72,000 calls a day. Now ONE homepage host per call, and before any call:
+   (1) the verdict is read from web_risk_cache (30 days, shared by every function instance);
+   (2) a call is taken from the DAILY allowance (web_risk_daily_calls, WEB_RISK_DAILY_CAP, atomic in the database); over it = null = "not run", logged.
+   Google's own 429 gives the allowance back. The key goes in a header, never a URL. */
+export const WEB_RISK_DAILY_CAP = 2_000;
+export const WEB_RISK_CACHE_DAYS = 30;
+const WEB_RISK_MAX_PER_INVOCATION = 120; // per minute, per function instance (a second guard; the daily cap is the real one)
 let webRiskCalls = 0;
 let webRiskWindowAt = 0;
 let webRiskLastStatus: number | null = null;
@@ -68,6 +73,19 @@ let webRiskLastError: string | null = null;
 /** For the Google-only pass: why the last lookup failed (HTTP status + Google's message), so a bad key / disabled API is visible. */
 export const webRiskDiagnostic = () => ({ status: webRiskLastStatus, error: webRiskLastError });
 const webRiskCache = new Map<string, { at: number; v: WebRiskVerdict | null }>();
+
+/** Our own database (service role), over REST so this shared file needs no client library. Never throws. */
+async function webRiskDb(path: string, body: unknown): Promise<unknown | null> {
+  const url = Deno.env.get("SUPABASE_URL"), sk = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !sk) return null;
+  try {
+    const res = await fetch(`${url}/rest/v1/${path}`, { method: "POST", headers: { "Content-Type": "application/json", apikey: sk, Authorization: `Bearer ${sk}`, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(body), signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+    if (!res.ok) { await res.text().catch(() => ""); return null; }
+    const txt = await res.text().catch(() => "");
+    return txt ? JSON.parse(txt) : {};
+  } catch { return null; }
+}
+
 export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | null> {
   const key = Deno.env.get("GOOGLE_WEB_RISK_API_KEY");
   if (!key) return null;
@@ -75,9 +93,18 @@ export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | n
   try { host = new URL(siteUrl).hostname.toLowerCase(); } catch { return null; }
   const hit = webRiskCache.get(host);
   if (hit && Date.now() - hit.at < 12 * 60 * 60 * 1000) return hit.v;
+  /* The database decides: a stored answer under 30 days old, else one call from today's allowance. If the database cannot answer, NO Google call is made. */
+  const claim = await webRiskDb("rpc/web_risk_claim", { p_host: host, p_cap: WEB_RISK_DAILY_CAP, p_ttl_days: WEB_RISK_CACHE_DAYS }) as { hit?: boolean; threats?: unknown; allowed?: boolean } | null;
+  if (!claim) return null;
+  if (claim.hit === true) {
+    const v: WebRiskVerdict = { threats: Array.isArray(claim.threats) ? (claim.threats as unknown[]).filter((x): x is string => typeof x === "string") : [] };
+    webRiskCache.set(host, { at: Date.now(), v });
+    return v;
+  }
+  if (claim.allowed !== true) { console.warn(`[web-risk] daily cap of ${WEB_RISK_DAILY_CAP} Google calls reached: ${host} not checked (not run)`); return null; }
   /* A per-minute cap (not per isolate lifetime: a warm function serves many runs). */
   if (Date.now() - webRiskWindowAt > 60_000) { webRiskWindowAt = Date.now(); webRiskCalls = 0; }
-  if (webRiskCalls >= WEB_RISK_MAX_PER_INVOCATION) return null;
+  if (webRiskCalls >= WEB_RISK_MAX_PER_INVOCATION) { await webRiskDb("rpc/web_risk_refund", {}); return null; }
   webRiskCalls++;
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), LOOKUP_TIMEOUT_MS);
@@ -89,11 +116,13 @@ export async function lookupWebRisk(siteUrl: string): Promise<WebRiskVerdict | n
     if (!res.ok) {
       /* Google's error text names the cause (API not enabled, key restricted, quota) and never contains the key. */
       webRiskLastError = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 1200);
+      if (res.status === 429) await webRiskDb("rpc/web_risk_refund", {}); // Google did not serve it: not spent
       return null;
     }
     const j = await res.json() as { threat?: { threatTypes?: string[] } };
     const v: WebRiskVerdict = { threats: Array.isArray(j?.threat?.threatTypes) ? j.threat!.threatTypes!.filter((x) => typeof x === "string") : [] };
     webRiskCache.set(host, { at: Date.now(), v });
+    await webRiskDb("web_risk_cache?on_conflict=host", { host, threats: v.threats, checked_at: new Date().toISOString() });
     return v;
   } catch { return null; } finally { clearTimeout(t); }
 }
