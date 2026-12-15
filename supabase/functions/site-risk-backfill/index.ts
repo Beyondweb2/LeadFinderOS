@@ -35,7 +35,31 @@ const SEL_LANES = 6, SEL_MAX_LANES = 8, SEL_PER_LANE = 3, SEL_MAX_IDS = 300, SEL
 type ScanPhase = "stored" | "mobile" | "rest";
 const NEXT_PHASE: Record<ScanPhase, ScanPhase | null> = { stored: "mobile", mobile: "rest", rest: null };
 
+/* ONCE PER LEAD (2026-12-15, fix/site-risk-once-per-lead): every try is written to site_risk_attempts, whatever came back, and the scan, the new-lead sweep
+   and the cron skip a lead that has a row. A page that crashes the checker, or never gets a stored result, is therefore tried once, not on every restart. */
+// deno-lint-ignore no-explicit-any
+let attemptClient: any = null;
+async function noteAttempt(leadId: string, outcome: "ok" | "couldnt_check") {
+  try {
+    attemptClient ??= createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    await attemptClient.from("site_risk_attempts").upsert({ lead_id: leadId, attempted_at: new Date().toISOString(), outcome }, { onConflict: "lead_id" });
+  } catch { /* the scan carries on; the worst case is one extra try */ }
+}
+/** Which of these leads were already tried. A read that fails says "all tried": better to skip a lead than to spend on it again. */
+// deno-lint-ignore no-explicit-any
+async function triedSet(service: any, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const { data, error } = await service.from("site_risk_attempts").select("lead_id").in("lead_id", ids);
+  if (error) return new Set(ids);
+  return new Set(((data ?? []) as { lead_id: string }[]).map((r) => r.lead_id));
+}
+
 async function crawlOne(leadId: string): Promise<"ok" | "failed" | "heavy"> {
+  const r = await crawlOneRaw(leadId);
+  await noteAttempt(leadId, r === "ok" ? "ok" : "couldnt_check");
+  return r;
+}
+async function crawlOneRaw(leadId: string): Promise<"ok" | "failed" | "heavy"> {
   try {
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/crawl-check`, {
@@ -64,6 +88,7 @@ async function pickUnchecked(service: any, phase: "mobile" | "rest", after: stri
     if (!leads.length) return { ids, next_after: null, exhausted: true };
     const { data: have } = await service.from("lead_crawl_checks").select("lead_id").in("lead_id", leads.map((l) => l.id));
     const haveSet = new Set(((have ?? []) as { lead_id: string }[]).map((r) => r.lead_id));
+    for (const t of await triedSet(service, leads.map((l) => l.id))) haveSet.add(t);
     for (const l of leads) {
       lastSeen = l.id;
       if (ids.length >= limit) { lastSeen = ids[ids.length - 1]; break; }
@@ -215,6 +240,7 @@ Deno.serve(async (req) => {
         const cand = ((nd ?? []) as { id: string; website: string | null }[]).filter((l) => hasCheckableWebsite(l.website));
         const { data: have } = cand.length ? await service.from("lead_crawl_checks").select("lead_id").in("lead_id", cand.map((l) => l.id)) : { data: [] };
         const haveSet = new Set(((have ?? []) as { lead_id: string }[]).map((r) => r.lead_id));
+        for (const t of await triedSet(service, cand.map((l) => l.id))) haveSet.add(t);
         const work = cand.filter((l) => !haveSet.has(l.id)).slice(0, SCAN_MAX_LIMIT).map((l) => l.id);
         const res = { checked: 0, done: 0, failed: 0, heavy: 0 };
         if (!dry) {
@@ -231,15 +257,25 @@ Deno.serve(async (req) => {
       let ids: string[] = [];
       if (phase === "stored") {
         /* Leads that already have a website check but no risk: a quick crawl-check each rewrites the check with its risk (the same call the other phases make). */
-        let sq = service.from("lead_crawl_checks").select("lead_id, outreach_leads!inner(country)")
-          .in("outreach_leads.country", UK).is("site_risk", null).order("lead_id", { ascending: true }).limit(batchLimit);
-        if (sb.after) sq = sq.gt("lead_id", sb.after);
-        const { data: sd, error: se } = await sq;
-        if (se) return json({ ok: false, error: "read_failed", detail: se.message }, 500);
-        const srows = (sd ?? []) as unknown as { lead_id: string }[];
-        ids = srows.map((r) => r.lead_id);
-        exhausted = srows.length < batchLimit;
-        nextAfter = ids.length ? ids[ids.length - 1] : null;
+        let cursor: string | null = sb.after ?? null;
+        exhausted = false;
+        for (let page = 0; page < 6 && ids.length < batchLimit && !exhausted; page++) {
+          let sq = service.from("lead_crawl_checks").select("lead_id, outreach_leads!inner(country)")
+            .in("outreach_leads.country", UK).is("site_risk", null).order("lead_id", { ascending: true }).limit(SCAN_PAGE);
+          if (cursor) sq = sq.gt("lead_id", cursor);
+          const { data: sd, error: se } = await sq;
+          if (se) return json({ ok: false, error: "read_failed", detail: se.message }, 500);
+          const srows = (sd ?? []) as unknown as { lead_id: string }[];
+          const tried = await triedSet(service, srows.map((r) => r.lead_id));
+          for (const r of srows) {
+            cursor = r.lead_id;
+            if (tried.has(r.lead_id)) continue;
+            ids.push(r.lead_id);
+            if (ids.length >= batchLimit) break;
+          }
+          if (srows.length < SCAN_PAGE && ids.length < batchLimit) exhausted = true;
+        }
+        nextAfter = cursor;
       } else {
         const picked = await pickUnchecked(service, phase, sb.after ?? null, batchLimit);
         ids = picked.ids; exhausted = picked.exhausted; nextAfter = picked.next_after;
