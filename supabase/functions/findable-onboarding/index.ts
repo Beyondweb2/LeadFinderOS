@@ -8,6 +8,7 @@ import { missingQuestionnaireFields, questionnaireComplete } from "../../../src/
 import { clientKnown, KNOWN_SOURCE_LINE } from "../../../src/lib/setupPrefill.ts";
 import { recordLeadEvent } from "../_shared/client-setup.ts";
 import { readWebsite, sameWebsite } from "../../../src/lib/websiteUrl.ts";
+import { SITE_REQUEST_SOURCES } from "../../../src/lib/siteRequest.ts";
 import { planClientConfirmation, resumeDecision, salesSignupFor, type SignupRow } from "../../../src/lib/salesSignup.ts";
 import { confirmItemsFor, confirmSummaryFor } from "../../../src/lib/clientConfirm.ts";
 import type { QuickCloseRecord } from "../../../src/lib/quickClose.ts";
@@ -885,7 +886,8 @@ Deno.serve(async (req) => {
          it outright. One flat price removes the reason for the refusal; the only thing still needed
          is a trade + town so the four-week guarantee has something to measure, which the pre-payment
          screen now asks for in exactly this case. */
-      const SUBMISSION_SOURCES = new Set(["free_check", "signup"]);
+      /* 2026-12-16: the three findable.live request forms (src/lib/siteRequest.ts). Saved and alerted only: no lead, no audit, no checkout. */
+      const SUBMISSION_SOURCES = new Set<string>(["free_check", "signup", ...SITE_REQUEST_SOURCES]);
       const submissionSource =
         typeof body.source === "string" && SUBMISSION_SOURCES.has(body.source.trim())
           ? body.source.trim()

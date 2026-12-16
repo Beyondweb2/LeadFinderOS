@@ -26,6 +26,7 @@ import { DOMAIN_REASON_TEXT, DOMAIN_ROW_COLUMNS, domainAuthority, domainInputFro
 import { domainEmailLine } from "../../../src/lib/domainEmailLine.ts";
 import { questionnaireStep, questionnaireRowKey, type QuestionnaireFacts } from "../../../src/lib/questionnaireStop.ts";
 import { operatorAppUrl } from "../../../src/config/operatorApp.ts";
+import { SITE_REQUEST_SOURCES, isSiteRequest, siteRequestEmail } from "../../../src/lib/siteRequest.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -99,7 +100,7 @@ async function familyOf(service: any, row: Row, cutoffIso: string): Promise<{ si
     console.warn(`[notify-onboarding-submit] family read failed for ${row.id}: ${error.message}`);
     return { siblings: [], paidVia: null, newerOpen: null };
   }
-  const siblings = ((data ?? []) as Array<Sibling & { source: string | null }>).filter((s) => s.source !== "free_check");
+  const siblings = ((data ?? []) as Array<Sibling & { source: string | null }>).filter((s) => s.source !== "free_check" && !isSiteRequest(s.source));
   let paidVia: string | null = siblings.find((s) => ROW_PAID_STATUSES.has(String(s.status ?? "")))?.id ?? null;
   if (!paidVia) {
     // A sibling whose LEAD carries money is a paid family too (the row status can lag the lead).
@@ -125,6 +126,8 @@ interface Row {
   status: string | null;
   contact_email: string | null;
   confirmed_phone: string | null;
+  contact_name: string | null;
+  business_website?: string | null;
   confirmed_location: string | null;
   created_at: string;
   /* THE THREE WEBSITE ANSWERS. A prospect who was BLOCKED from paying looks, to the query above,
@@ -187,7 +190,7 @@ Deno.serve(async (req) => {
       .from("onboarding_responses")
       // ONE STRING LITERAL, not a concatenation. supabase-js types the select on the literal, so
       // splitting it across two lines makes `data` GenericStringError[] and the cast below a TS2352.
-      .select("id, lead_id, business_name, status, contact_email, confirmed_location, created_at, website_platform, website_platform_other, website_manager, willing_to_migrate, gbp_exists, gbp_status, gbp_verified, must_not_say, photos_status, incomplete, notify_attempts, source, services, confirmed_phone, domain_escalated_at, agency_contract, " + DOMAIN_ROW_COLUMNS)
+      .select("id, lead_id, business_name, status, contact_email, confirmed_location, created_at, website_platform, website_platform_other, website_manager, willing_to_migrate, gbp_exists, gbp_status, gbp_verified, must_not_say, photos_status, incomplete, notify_attempts, source, services, confirmed_phone, contact_name, domain_escalated_at, agency_contract, " + DOMAIN_ROW_COLUMNS)
       /* ⛔ THE GATE IS notify_sent_at, NOT notified_at. notified_at is the CLAIM stamp, written
          before the attempt — gating on it is what made a failed send permanent and invisible.
          Gating on delivery, bounded by attempts, is what lets a failure come back. */
@@ -207,7 +210,8 @@ Deno.serve(async (req) => {
          ⚠️ `source` is NULL on older self-service rows, so the exclusion is an is.null-or-neq pair —
          a bare neq would drop them too (CLAUDE.md §4). Excluded IN the query, not after it, so these
          rows can never fill a batch and starve the real ones. */
-      .or(`source.eq.free_check,and(created_at.lte.${cutoff},or(source.is.null,source.neq.quick_close))`)
+      /* 2026-12-16: a findable.live request (website check, chosen package) never saw a payment screen either, so it does not wait. */
+      .or(`source.in.(${["free_check", ...SITE_REQUEST_SOURCES].join(",")}),and(created_at.lte.${cutoff},or(source.is.null,source.neq.quick_close))`)
       .order("created_at", { ascending: true })
       .limit(BATCH);
 
@@ -222,7 +226,7 @@ Deno.serve(async (req) => {
     for (const row of rows) {
       /* THE FAMILY, BEFORE THE CLAIM (see familyOf). A deferred row is left UNCLAIMED so it comes
          back next tick; a paid family is claimed and retired below so it never comes back. */
-      const family = row.source === "free_check"
+      const family = row.source === "free_check" || isSiteRequest(row.source)
         ? { siblings: [] as Sibling[], paidVia: null as string | null, newerOpen: null as Sibling | null }
         : await familyOf(service, row, cutoff);
       if (family.newerOpen) {
@@ -594,6 +598,9 @@ Deno.serve(async (req) => {
         `<p style="margin:10px 0 0;color:#475569">${escapeHtml(tail)}</p>` +
         `</div>`;
 
+      /* A request from findable.live has its own words (src/lib/siteRequest.ts): never "not paid", never "reached the payment screen". */
+      const request = isSiteRequest(row.source) ? siteRequestEmail(row.source, row) : null;
+
       /* NON-BLOCKING. A Resend outage must never affect anything else, and the row is already
          claimed, so a failure costs exactly one email — it is logged loudly rather than retried,
          because a retry loop against a dead provider is worse than a missed notification. */
@@ -615,12 +622,12 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             from: FROM_OPERATOR,
             to: [ADMIN_EMAIL],
-            subject: isFreeCheck
+            subject: request ? request.subject : isFreeCheck
               ? `FREE CHECK — ${name}`
               : gate?.verdict === "block"
             ? `Could not be served — ${name}`
             : `Questionnaire submitted, not paid — ${name}`,
-            text, html,
+            text: request?.text ?? text, html: request?.html ?? html,
           }),
         });
         if (!res.ok) {

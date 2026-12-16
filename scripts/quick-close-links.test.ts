@@ -310,7 +310,7 @@ console.log("\n── SHARING: copy, email, WhatsApp — each recorded, none ove
 console.log("\n── M-022: starting a Quick Close is not 'submitted, not paid' ──");
 {
   const notifier = read("supabase/functions/notify-onboarding-submit/index.ts");
-  ok(notifier.includes(".or(`source.eq.free_check,and(created_at.lte.${cutoff},or(source.is.null,source.neq.quick_close))`)"), "the notifier never picks a Quick Close row (and keeps NULL-source self-service rows)");
+  ok(notifier.includes('.or(`source.in.(${["free_check", ...SITE_REQUEST_SOURCES].join(",")}),and(created_at.lte.${cutoff},or(source.is.null,source.neq.quick_close))`)'), "the notifier never picks a Quick Close row (and keeps NULL-source self-service rows)");
   ok(/source, qc_link_at:quick_close->>link_generated_at/.test(read("supabase/functions/_shared/admin-overview-load.ts")), "the admin loader reads the source and when a Quick Close link was made");
   const NOW = Date.parse("2026-10-04T14:00:00Z");
   const p = (k: string) => resolvePeriod(k, NOW);
